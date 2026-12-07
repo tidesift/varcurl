@@ -1,0 +1,169 @@
+{
+  "total_volume_24h": "1287466594.948215",
+  "cumulative_volume": "528169870600.738935",
+  "tvl": "183673902.884564438319",
+  "open_interest": "1132618622.9472275613660689445",
+  "num_markets": 600,
+  "loss_refund": {
+    "pool_size": "0",
+    "refunded_24h": "0"
+  },
+  "listings": [
+    {
+      "ticker": "BTC-PERP",
+      "contract_type": "perpetual",
+      "name": "Bitcoin",
+      "mark_price": "47763.4859955526",
+      "volume_24h": "469458305.277896",
+      "open_interest": {
+        "long_open_interest": "53359643.419787641673834390000",
+        "short_open_interest": "25134211.754675879775183770000"
+      },
+      "funding": {
+        "last": {
+          "annualized_rate": "-0.03413",
+          "interval_rate": "-0.00003117"
+        },
+        "next": {
+          "annualized_rate": "-0.03413",
+          "interval_rate": "-0.00003117"
+        },
+        "interval_seconds": 28800,
+        "next_timestamp": 1796630400
+      },
+      "base_spread_bps": "1.0049517743422124281550460000",
+      "quotes": {
+        "updated_at": "2026-12-07T05:32:14.749322815Z",
+        "base": {
+          "bid": "47771.04",
+          "ask": "47775.84"
+        },
+        "size_1k": {
+          "bid": "47771.04",
+          "ask": "47775.84"
+        },
+        "size_100k": {
+          "bid": "47764.09",
+          "ask": "47777.73"
+        },
+        "size_1m": {
+          "bid": "47741.08",
+          "ask": "47805.74"
+        }
+      }
+    },
+    {
+      "ticker": "XAU-SWAP",
+      "contract_type": "swap",
+      "name": "Swap on Gold Spot",
+      "mark_price": "3763.76",
+      "volume_24h": "62924389.775453",
+      "open_interest": {
+        "long_open_interest": "23647064.41799110000000",
+        "short_open_interest": "12688581.71815420000000"
+      },
+      "funding": {
+        "last": {
+          "annualized_long_rate": "0.05788",
+          "annualized_short_rate": "0.02561",
+          "interval_long_rate": "0.0001608",
+          "interval_short_rate": "0.00007113"
+        },
+        "next": {
+          "annualized_long_rate": "0.05718",
+          "annualized_short_rate": "0.02491",
+          "interval_long_rate": "0.0001588",
+          "interval_short_rate": "0.00006920"
+        },
+        "interval_seconds": 86400,
+        "next_timestamp": 1796681100
+      },
+      "base_spread_bps": "0.2656917550534571811167560000",
+      "quotes": {
+        "updated_at": "2026-12-07T05:32:46.326915559Z",
+        "base": {
+          "bid": "3764.7",
+          "ask": "3764.8"
+        },
+        "size_1k": {
+          "bid": "3764.7",
+          "ask": "3764.8"
+        },
+        "size_100k": {
+          "bid": "3764.49",
+          "ask": "3765.01"
+        },
+        "size_1m": {
+          "bid": "3764.17",
+          "ask": "3765.3"
+        }
+      }
+    },
+    {
+      "ticker": "TRX-PERP",
+      "contract_type": "perpetual",
+      "name": "TRON",
+      "mark_price": "0.2651975114309272",
+      "volume_24h": "25481.118877",
+      "open_interest": {
+        "long_open_interest": "138891.01689528525454152000000",
+        "short_open_interest": "4390.2483871773743867200000000"
+      },
+      "funding": {
+        "last": {
+          "annualized_rate": "0.1095",
+          "interval_rate": "0.0001"
+        },
+        "next": {
+          "annualized_rate": "0.1095",
+          "interval_rate": "0.0001"
+        },
+        "interval_seconds": 28800,
+        "next_timestamp": 1796630400
+      },
+      "base_spread_bps": "15.083097795364613733940188000",
+      "quotes": {
+        "updated_at": "2026-12-07T05:32:19.571364901Z",
+        "base": {
+          "bid": "0.265",
+          "ask": "0.2654"
+        },
+        "size_1k": {
+          "bid": "0.265",
+          "ask": "0.2654"
+        },
+        "size_100k": {
+          "bid": "0.2647",
+          "ask": "0.2656"
+        }
+      }
+    },
+    {
+      "ticker": "COCOA-SWAP",
+      "contract_type": "swap",
+      "name": "Swap on Cocoa",
+      "mark_price": "5472.9",
+      "volume_24h": "0",
+      "open_interest": {
+        "long_open_interest": "205160.1942240000000",
+        "short_open_interest": "25300.2315780000000"
+      },
+      "funding": {
+        "last": {
+          "annualized_long_rate": "0.1099",
+          "annualized_short_rate": "0.1099",
+          "interval_long_rate": "0.0003053",
+          "interval_short_rate": "0.0003053"
+        },
+        "next": {
+          "annualized_long_rate": "0.03899",
+          "annualized_short_rate": "0.03899",
+          "interval_long_rate": "0.0001083",
+          "interval_short_rate": "0.0001083"
+        },
+        "interval_seconds": 86400,
+        "next_timestamp": 1796681100
+      }
+    }
+  ]
+}

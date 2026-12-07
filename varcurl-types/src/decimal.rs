@@ -1,0 +1,206 @@
+use core::{
+  fmt,
+  ops::{Add, Neg, Sub},
+  str::FromStr,
+};
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+use smol_str::SmolStr;
+
+use crate::error::ParseDecimalError;
+
+/// Exact base-10 decimal number serialized strictly as a JSON string on the wire.
+///
+/// Variational Omni encodes all prices, sizes, funding rates, slippage fractions, and
+/// margin amounts as decimal strings without scientific notation. Trailing fractional
+/// zeros are preserved across parse and serialize round-trips, and [`Decimal::normalize`]
+/// strips them when canonical comparison or precision validation is needed.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct Decimal(rust_decimal::Decimal);
+
+impl Decimal {
+  /// The additive identity (`0`).
+  pub const ZERO: Self = Self(rust_decimal::Decimal::ZERO);
+
+  /// The multiplicative identity (`1`).
+  pub const ONE: Self = Self(rust_decimal::Decimal::ONE);
+
+  /// The value `10`.
+  pub const TEN: Self = Self(rust_decimal::Decimal::TEN);
+
+  /// Returns `true` if the value is zero.
+  #[inline]
+  pub const fn is_zero(&self) -> bool {
+    self.0.is_zero()
+  }
+
+  /// Returns `true` if the value is strictly less than zero.
+  #[inline]
+  pub const fn is_negative(&self) -> bool {
+    self.0.is_sign_negative() && !self.0.is_zero()
+  }
+
+  /// Returns `true` if the value is strictly greater than zero.
+  #[inline]
+  pub const fn is_positive(&self) -> bool {
+    self.0.is_sign_positive() && !self.0.is_zero()
+  }
+
+  /// Returns the absolute value of `self`.
+  #[inline]
+  pub fn abs(self) -> Self {
+    Self(self.0.abs())
+  }
+
+  /// Strips trailing fractional zeros (for example, `"100.00"` becomes `"100"`).
+  #[inline]
+  pub fn normalize(self) -> Self {
+    Self(self.0.normalize())
+  }
+
+  /// Checked addition, returning `None` on overflow.
+  #[inline]
+  pub fn checked_add(self, rhs: Self) -> Option<Self> {
+    self.0.checked_add(rhs.0).map(Self)
+  }
+
+  /// Checked subtraction, returning `None` on overflow.
+  #[inline]
+  pub fn checked_sub(self, rhs: Self) -> Option<Self> {
+    self.0.checked_sub(rhs.0).map(Self)
+  }
+
+  /// Checked multiplication, returning `None` on overflow.
+  #[inline]
+  pub fn checked_mul(self, rhs: Self) -> Option<Self> {
+    self.0.checked_mul(rhs.0).map(Self)
+  }
+
+  /// Checked division, returning `None` on division by zero or overflow.
+  #[inline]
+  pub fn checked_div(self, rhs: Self) -> Option<Self> {
+    self.0.checked_div(rhs.0).map(Self)
+  }
+
+  #[inline]
+  pub(crate) const fn inner(self) -> rust_decimal::Decimal {
+    self.0
+  }
+}
+
+impl fmt::Display for Decimal {
+  #[inline]
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    self.0.fmt(f)
+  }
+}
+
+impl FromStr for Decimal {
+  type Err = ParseDecimalError;
+
+  #[inline]
+  fn from_str(s: &str) -> Result<Self, Self::Err> {
+    rust_decimal::Decimal::from_str_exact(s)
+      .map(Self)
+      .map_err(ParseDecimalError)
+  }
+}
+
+impl TryFrom<&str> for Decimal {
+  type Error = ParseDecimalError;
+
+  #[inline]
+  fn try_from(s: &str) -> Result<Self, Self::Error> {
+    s.parse()
+  }
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+impl TryFrom<SmolStr> for Decimal {
+  type Error = ParseDecimalError;
+
+  #[inline]
+  fn try_from(s: SmolStr) -> Result<Self, Self::Error> {
+    s.as_str().parse()
+  }
+}
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+impl TryFrom<std::string::String> for Decimal {
+  type Error = ParseDecimalError;
+
+  #[inline]
+  fn try_from(s: std::string::String) -> Result<Self, Self::Error> {
+    s.as_str().parse()
+  }
+}
+
+macro_rules! impl_from_int {
+  ($($int:ty),* $(,)?) => {
+    $(
+      impl From<$int> for Decimal {
+        #[inline]
+        fn from(value: $int) -> Self {
+          Self(rust_decimal::Decimal::from(value))
+        }
+      }
+    )*
+  };
+}
+
+impl_from_int!(u8, u16, u32, u64, i8, i16, i32, i64);
+
+impl Neg for Decimal {
+  type Output = Self;
+
+  #[inline]
+  fn neg(self) -> Self::Output {
+    Self(-self.0)
+  }
+}
+
+impl Add for Decimal {
+  type Output = Self;
+
+  #[inline]
+  fn add(self, rhs: Self) -> Self::Output {
+    Self(self.0 + rhs.0)
+  }
+}
+
+impl Sub for Decimal {
+  type Output = Self;
+
+  #[inline]
+  fn sub(self, rhs: Self) -> Self::Output {
+    Self(self.0 - rhs.0)
+  }
+}
+
+#[cfg(feature = "serde")]
+const _: () = {
+  use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+  impl Serialize for Decimal {
+    #[inline]
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+      S: Serializer,
+    {
+      rust_decimal::serde::str::serialize(&self.0, serializer)
+    }
+  }
+
+  impl<'de> Deserialize<'de> for Decimal {
+    #[inline]
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+      D: Deserializer<'de>,
+    {
+      rust_decimal::serde::str::deserialize(deserializer).map(Self)
+    }
+  }
+};
