@@ -12,13 +12,43 @@ categories = ["api-bindings", "data-structures", "no-std"]
 
 [features]
 default = ["std"]
-alloc = ["serde?/alloc"]
-std = ["serde?/std"]
-serde = ["dep:serde"]
+alloc = [
+  "dep:jiff",
+  "dep:smol_str",
+  "jiff?/alloc",
+  "serde?/alloc",
+]
+std = [
+  "dep:jiff",
+  "dep:smol_str",
+  "jiff?/std",
+  "rust_decimal/std",
+  "serde?/std",
+  "smol_str?/std",
+  "thiserror/std",
+  "uuid/std",
+]
+serde = [
+  "dep:serde",
+  "jiff?/serde",
+  "rust_decimal/serde-str",
+  "smol_str?/serde",
+  "uuid/serde",
+]
 strict-serde = ["serde"]
 
 [dependencies]
+derive_more.workspace = true
+rust_decimal.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+jiff = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
+smol_str = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

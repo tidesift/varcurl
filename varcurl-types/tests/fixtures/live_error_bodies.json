@@ -1,0 +1,31 @@
+[
+  {
+    "error_code": "missing_credentials",
+    "error_message": "x-variational-key, x-request-timestamp-ms, and x-variational-signature are all required",
+    "request_id": "9d66e5cc-e9ac-459c-a3ae-11193ef25c68"
+  },
+  {
+    "error_code": "malformed_credentials",
+    "error_message": "an authentication header is not in the documented form",
+    "request_id": "db1d1189-7f89-47b3-8e0e-5fece1da8685"
+  },
+  {
+    "error_code": "timestamp_out_of_window",
+    "error_message": "request timestamp is outside the accepted window: at most 5000 ms behind or 1000 ms ahead of server_time_ms",
+    "server_time_ms": 1796621764986,
+    "request_id": "2a5f7f4e-ad18-4f20-81cb-b492a5870fa4"
+  },
+  {
+    "error_code": "unknown_key",
+    "error_message": "no API key has this id in this environment",
+    "request_id": "5d98f551-7180-4df5-bfff-c3b61de3f9b7"
+  },
+  {
+    "error_code": "not_found",
+    "error_message": "No such endpoint."
+  },
+  {
+    "error_code": "ip_not_allowed",
+    "error_message": "This address is not on the beta allowlist."
+  }
+]
