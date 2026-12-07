@@ -1,0 +1,29 @@
+[package]
+name = "varcurl"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/varcurl"
+description = "Rust client for Variational (Omni)"
+keywords = ["variational", "omni", "dex", "trading", "http"]
+categories = ["api-bindings", "network-programming", "no-std"]
+
+[features]
+default = ["std"]
+alloc = ["varcurl-types/alloc", "varcurl-proto/alloc"]
+std = ["varcurl-types/std", "varcurl-proto/std"]
+serde = ["varcurl-types/serde", "varcurl-proto/serde"]
+strict-serde = ["serde", "varcurl-types/strict-serde", "varcurl-proto/strict-serde"]
+
+[dependencies]
+varcurl-proto.workspace = true
+varcurl-types.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
