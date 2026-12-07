@@ -77,7 +77,9 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           slug: ${{ github.repository }}
           files: lcov.info
-          fail_ci_if_error: true
+          # Informational lane: an upload the service refuses (for example, before the repository
+          # is activated on codecov) must not redden the run.
+          fail_ci_if_error: false
       - name: Say so when the upload could not happen
         if: env.CODECOV_TOKEN == ''
         run: |

@@ -309,21 +309,18 @@ impl PricePrecision {
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 string_value!(
   Symbol,
   "Public Variational Omni instrument symbol (for example, `BTC-PERP` or `XAU-SWAP`)."
 );
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 string_value!(
   Cursor,
   "Opaque pagination cursor returned in `next` or `prev` by paginated `/v1` list endpoints."
 );
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 string_value!(
   RequestId,
   "Server-generated request correlation identifier from `x-request-id` or `ErrorBody.request_id`."
