@@ -158,6 +158,7 @@ macro_rules! string_newtype_impls {
 macro_rules! string_value {
   ($name:ident, $description:literal) => {
     #[doc = $description]
+    #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
     #[derive(
       Debug,
       Clone,
