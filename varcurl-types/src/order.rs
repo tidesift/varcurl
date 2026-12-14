@@ -2,13 +2,13 @@ use core::{fmt, str::FromStr};
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 use derive_more::{Display, From};
-use derive_more::{IsVariant, TryUnwrap, Unwrap};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use jiff::Timestamp;
 #[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
 use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use smol_str::SmolStr;
+use vitrina::View;
 
 use crate::{Decimal, error::ParseTriggerOrderSizeError};
 
@@ -19,11 +19,13 @@ use crate::{ChildOrderSize, ClientOrderId, Cursor, OrderId, Side, Symbol, Trigge
 ///
 /// Accepts either a positive fixed decimal size in underlying units or `"position"` to close the
 /// full open position when the order triggers.
-#[derive(
-  Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, IsVariant, TryUnwrap, Unwrap,
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, View)]
+#[view(
+  view = copy,
+  is(attrs(inline)),
+  unwrap(attrs(inline)),
+  try_unwrap(attrs(inline)),
 )]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
 pub enum TriggerOrderSize {
   /// Fixed size in underlying-asset units.
   Fixed(Decimal),
@@ -122,9 +124,8 @@ const _: () = {
 /// Order kind returned in [`Order::order_type`].
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum OrderType {
@@ -178,9 +179,8 @@ open_str_enum_impls!(OrderType, "an order type");
 /// Current execution lifecycle status returned in [`Order::status`].
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum OrderStatus {
@@ -250,9 +250,8 @@ open_str_enum_impls!(OrderStatus, "an order status");
 /// Account notional limit category reported inside [`RejectDetail`].
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum AccountLimit {
@@ -304,9 +303,8 @@ open_str_enum_impls!(AccountLimit, "an account limit kind");
 /// Distinct from HTTP [`ErrorCode`](crate::error::ErrorCode) even where variant names overlap.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum RejectReason {
@@ -396,9 +394,8 @@ open_str_enum_impls!(RejectReason, "an order rejection reason");
 /// Reason an order was canceled (`status == "canceled"`).
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum CancelReason {
@@ -470,9 +467,8 @@ open_str_enum_impls!(CancelReason, "an order cancellation reason");
 /// [`RejectReason`] and [`CancelReason`] have completely disjoint wire vocabularies.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum OrderReason {
@@ -516,85 +512,87 @@ open_str_enum_impls!(OrderReason, "an order rejection or cancellation reason");
 /// Account notional limit details reported when an order is rejected for exceeding a limit.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct RejectDetail {
-  limit: AccountLimit,
-  max: Decimal,
-  value: Decimal,
-}
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl RejectDetail {
   /// Which account notional limit was exceeded.
-  #[inline]
-  pub const fn limit(&self) -> &AccountLimit {
-    &self.limit
-  }
-
+  limit: AccountLimit,
   /// Maximum permitted notional amount, in USDC.
-  #[inline]
-  pub const fn max(&self) -> Decimal {
-    self.max
-  }
-
+  max: Decimal,
   /// Notional amount the order would have produced, in USDC.
-  #[inline]
-  pub const fn value(&self) -> Decimal {
-    self.value
-  }
+  value: Decimal,
 }
 
 /// Order record returned across `POST /v1/orders`, `GET /v1/orders`, `GET /v1/orders/{order_id}`,
 /// `GET /v1/orders/history`, `DELETE /v1/orders`, `DELETE /v1/orders/batch`, and [`ErrorBody`](crate::error::ErrorBody).
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct Order {
+  /// Server-assigned order UUID.
   order_id: OrderId,
+  /// Client-supplied order identifier (`None` when omitted or on attached child orders).
   client_order_id: Option<ClientOrderId>,
+  /// Parent order UUID for an attached take-profit or stop-loss order (`None` for standalone).
   parent_order_id: Option<OrderId>,
+  /// Instrument symbol (retained after delisting; `None` if unidentifiable or unsupported).
   symbol: Option<Symbol>,
+  /// Order side (`buy` or `sell`).
   side: Side,
+  /// Order size in underlying units (`None` for untriggered position-sized TP/SL orders).
   size: Option<Decimal>,
+  /// Whether this order may only reduce an existing position.
   reduce_only: bool,
+  /// Maximum allowed slippage fraction from mark price (`None` for no user-defined limit).
   max_slippage: Option<Decimal>,
+  /// Timestamp when the order was placed.
+  #[view(get(by = copy))]
   #[cfg_attr(
     feature = "serde",
     serde(with = "crate::utils::serde::timestamp_millis")
   )]
   created_at: Timestamp,
+  /// Order type (`market`, `limit`, `take_profit`, `stop_loss`, or `stop_limit`).
   #[cfg_attr(feature = "serde", serde(rename = "type"))]
   order_type: OrderType,
+  /// Current order status.
   status: OrderStatus,
+  /// Limit price in USDC (present for `limit` and `stop_limit` orders).
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   price: Option<Decimal>,
+  /// Trigger price in USDC (present for `take_profit`, `stop_loss`, and `stop_limit` orders).
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   trigger_price: Option<Decimal>,
+  /// Trigger price source (`mark` or `quote`; present for non-market orders).
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   trigger_by: Option<TriggerBy>,
+  /// Execution fill price in USDC (present when `status` is `filled`).
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   fill_price: Option<Decimal>,
+  /// Rejection or cancellation reason (present when `status` is `rejected` or `canceled`).
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   reason: Option<OrderReason>,
+  /// Account limit details when rejected due to an account notional cap.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
@@ -604,102 +602,6 @@ pub struct Order {
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 impl Order {
-  /// Server-assigned order UUID.
-  #[inline]
-  pub const fn order_id(&self) -> OrderId {
-    self.order_id
-  }
-
-  /// Client-supplied order identifier (`None` when omitted or on attached child orders).
-  #[inline]
-  pub fn client_order_id(&self) -> Option<&ClientOrderId> {
-    self.client_order_id.as_ref()
-  }
-
-  /// Parent order UUID for an attached take-profit or stop-loss order (`None` for standalone).
-  #[inline]
-  pub const fn parent_order_id(&self) -> Option<OrderId> {
-    self.parent_order_id
-  }
-
-  /// Instrument symbol (retained after delisting; `None` if unidentifiable or unsupported).
-  #[inline]
-  pub fn symbol(&self) -> Option<&Symbol> {
-    self.symbol.as_ref()
-  }
-
-  /// Order side (`buy` or `sell`).
-  #[inline]
-  pub const fn side(&self) -> Side {
-    self.side
-  }
-
-  /// Order size in underlying units (`None` for untriggered position-sized TP/SL orders).
-  #[inline]
-  pub const fn size(&self) -> Option<Decimal> {
-    self.size
-  }
-
-  /// Whether this order may only reduce an existing position.
-  #[inline]
-  pub const fn reduce_only(&self) -> bool {
-    self.reduce_only
-  }
-
-  /// Maximum allowed slippage fraction from mark price (`None` for no user-defined limit).
-  #[inline]
-  pub const fn max_slippage(&self) -> Option<Decimal> {
-    self.max_slippage
-  }
-
-  /// Timestamp when the order was placed.
-  #[inline]
-  pub const fn created_at(&self) -> Timestamp {
-    self.created_at
-  }
-
-  /// Order type (`market`, `limit`, `take_profit`, `stop_loss`, or `stop_limit`).
-  #[inline]
-  pub const fn order_type(&self) -> &OrderType {
-    &self.order_type
-  }
-
-  /// Current order status.
-  #[inline]
-  pub const fn status(&self) -> &OrderStatus {
-    &self.status
-  }
-
-  /// Limit price in USDC (present for `limit` and `stop_limit` orders).
-  #[inline]
-  pub const fn price(&self) -> Option<Decimal> {
-    self.price
-  }
-
-  /// Trigger price in USDC (present for `take_profit`, `stop_loss`, and `stop_limit` orders).
-  #[inline]
-  pub const fn trigger_price(&self) -> Option<Decimal> {
-    self.trigger_price
-  }
-
-  /// Trigger price source (`mark` or `quote`; present for non-market orders).
-  #[inline]
-  pub const fn trigger_by(&self) -> Option<TriggerBy> {
-    self.trigger_by
-  }
-
-  /// Execution fill price in USDC (present when `status` is `filled`).
-  #[inline]
-  pub const fn fill_price(&self) -> Option<Decimal> {
-    self.fill_price
-  }
-
-  /// Rejection or cancellation reason (present when `status` is `rejected` or `canceled`).
-  #[inline]
-  pub const fn reason(&self) -> Option<&OrderReason> {
-    self.reason.as_ref()
-  }
-
   /// Returns the [`RejectReason`] when [`reason`](Self::reason) is [`OrderReason::Reject`].
   #[inline]
   pub fn reject_reason(&self) -> Option<&RejectReason> {
@@ -717,47 +619,32 @@ impl Order {
       .as_ref()
       .and_then(|r| r.try_unwrap_cancel_ref().ok())
   }
-
-  /// Account limit details when rejected due to an account notional cap.
-  #[inline]
-  pub const fn detail(&self) -> Option<&RejectDetail> {
-    self.detail.as_ref()
-  }
 }
 
 /// Response body returned by `POST /v1/orders` (`202 Accepted`).
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct PlacedOrders {
+  /// Parent order followed by any attached take-profit and stop-loss orders.
+  #[view(into(attrs(inline)))]
   placed: std::vec::Vec<Order>,
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 impl PlacedOrders {
-  /// Parent order followed by any attached take-profit and stop-loss orders.
-  #[inline]
-  pub fn placed(&self) -> &[Order] {
-    &self.placed
-  }
-
-  /// Consumes the response and returns the placed orders vector.
-  #[inline]
-  pub fn into_placed(self) -> std::vec::Vec<Order> {
-    self.placed
-  }
-
   /// Number of placed orders (parent plus attached children).
   #[inline]
-  pub fn len(&self) -> usize {
+  pub const fn len(&self) -> usize {
     self.placed.len()
   }
 
   /// Returns `true` if the response contains no orders.
   #[inline]
-  pub fn is_empty(&self) -> bool {
+  pub const fn is_empty(&self) -> bool {
     self.placed.is_empty()
   }
 }
@@ -765,36 +652,27 @@ impl PlacedOrders {
 /// Response body returned by `DELETE /v1/orders/batch`.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct CanceledOrders {
+  /// Every order canceled by the batch request.
+  #[view(into(attrs(inline)))]
   canceled: std::vec::Vec<Order>,
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 impl CanceledOrders {
-  /// Every order canceled by the batch request.
-  #[inline]
-  pub fn canceled(&self) -> &[Order] {
-    &self.canceled
-  }
-
-  /// Consumes the response and returns the canceled orders vector.
-  #[inline]
-  pub fn into_canceled(self) -> std::vec::Vec<Order> {
-    self.canceled
-  }
-
   /// Number of canceled orders.
   #[inline]
-  pub fn len(&self) -> usize {
+  pub const fn len(&self) -> usize {
     self.canceled.len()
   }
 
   /// Returns `true` if no orders were canceled.
   #[inline]
-  pub fn is_empty(&self) -> bool {
+  pub const fn is_empty(&self) -> bool {
     self.canceled.is_empty()
   }
 }
@@ -805,13 +683,31 @@ impl CanceledOrders {
 /// `max_slippage` is required on the wire and serializes as explicit `null` when `None`.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  new(
+    const,
+    attrs(inline),
+    doc = "Creates an attached TP/SL child order specification.",
+  ),
+  get(const, attrs(inline))
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct ChildOrderBody {
+  /// Trigger price in USDC.
   trigger_price: Decimal,
+  /// Trigger price source (`mark` or `quote`).
   trigger_by: TriggerBy,
+  /// Maximum slippage fraction (`None` serializes as JSON `null` for no user-defined cap).
   max_slippage: Option<Decimal>,
+  /// Optional child sizing mode (`None` defaults to `parent` on the server).
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(const, attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
@@ -819,185 +715,77 @@ pub struct ChildOrderBody {
   size: Option<ChildOrderSize>,
 }
 
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl ChildOrderBody {
-  /// Creates an attached TP/SL child order specification.
-  #[inline]
-  pub const fn new(
-    trigger_price: Decimal,
-    trigger_by: TriggerBy,
-    max_slippage: Option<Decimal>,
-  ) -> Self {
-    Self {
-      trigger_price,
-      trigger_by,
-      max_slippage,
-      size: None,
-    }
-  }
-
-  /// Sets the child order sizing mode (`parent` or `position`).
-  #[must_use]
-  #[inline]
-  pub const fn with_size(mut self, size: ChildOrderSize) -> Self {
-    self.size = Some(size);
-    self
-  }
-
-  /// Trigger price in USDC.
-  #[inline]
-  pub const fn trigger_price(&self) -> Decimal {
-    self.trigger_price
-  }
-
-  /// Trigger price source (`mark` or `quote`).
-  #[inline]
-  pub const fn trigger_by(&self) -> TriggerBy {
-    self.trigger_by
-  }
-
-  /// Maximum slippage fraction (`None` serializes as JSON `null` for no user-defined cap).
-  #[inline]
-  pub const fn max_slippage(&self) -> Option<Decimal> {
-    self.max_slippage
-  }
-
-  /// Optional child sizing mode (`None` defaults to `parent` on the server).
-  #[inline]
-  pub const fn size(&self) -> Option<ChildOrderSize> {
-    self.size
-  }
-}
-
 /// Request payload for placing a market order via `POST /v1/orders`.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  new(
+    attrs(inline),
+    doc = "Creates a market order request with its four required fields.",
+  ),
+  get(const, attrs(inline))
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct PlaceMarketOrder {
+  /// Target instrument symbol.
+  #[view(new(into))]
   symbol: Symbol,
+  /// Order side.
   side: Side,
+  /// Order size in underlying units.
   size: Decimal,
+  /// Maximum allowed slippage fraction from mark price (`0 < max_slippage <= 1`).
   max_slippage: Decimal,
+  /// Optional reduce-only flag (`None` defaults to `false` on the server).
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   reduce_only: Option<bool>,
+  /// Optional client order identifier.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   client_order_id: Option<ClientOrderId>,
+  /// Optional attached take-profit child order.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   take_profit: Option<ChildOrderBody>,
+  /// Optional attached stop-loss child order.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   stop_loss: Option<ChildOrderBody>,
-}
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl PlaceMarketOrder {
-  /// Creates a market order request with its four required fields.
-  #[inline]
-  pub fn new(symbol: impl Into<Symbol>, side: Side, size: Decimal, max_slippage: Decimal) -> Self {
-    Self {
-      symbol: symbol.into(),
-      side,
-      size,
-      max_slippage,
-      reduce_only: None,
-      client_order_id: None,
-      take_profit: None,
-      stop_loss: None,
-    }
-  }
-
-  /// Sets whether the order may only reduce an existing position.
-  #[must_use]
-  #[inline]
-  pub fn with_reduce_only(mut self, reduce_only: bool) -> Self {
-    self.reduce_only = Some(reduce_only);
-    self
-  }
-
-  /// Attaches a unique client order identifier for idempotent retries and lookup.
-  #[must_use]
-  #[inline]
-  pub fn with_client_order_id(mut self, client_order_id: ClientOrderId) -> Self {
-    self.client_order_id = Some(client_order_id);
-    self
-  }
-
-  /// Attaches a take-profit child order.
-  #[must_use]
-  #[inline]
-  pub fn with_take_profit(mut self, take_profit: ChildOrderBody) -> Self {
-    self.take_profit = Some(take_profit);
-    self
-  }
-
-  /// Attaches a stop-loss child order.
-  #[must_use]
-  #[inline]
-  pub fn with_stop_loss(mut self, stop_loss: ChildOrderBody) -> Self {
-    self.stop_loss = Some(stop_loss);
-    self
-  }
-
-  /// Target instrument symbol.
-  #[inline]
-  pub const fn symbol(&self) -> &Symbol {
-    &self.symbol
-  }
-
-  /// Order side.
-  #[inline]
-  pub const fn side(&self) -> Side {
-    self.side
-  }
-
-  /// Order size in underlying units.
-  #[inline]
-  pub const fn size(&self) -> Decimal {
-    self.size
-  }
-
-  /// Maximum allowed slippage fraction from mark price (`0 < max_slippage <= 1`).
-  #[inline]
-  pub const fn max_slippage(&self) -> Decimal {
-    self.max_slippage
-  }
-
-  /// Optional reduce-only flag (`None` defaults to `false` on the server).
-  #[inline]
-  pub const fn reduce_only(&self) -> Option<bool> {
-    self.reduce_only
-  }
-
-  /// Optional client order identifier.
-  #[inline]
-  pub fn client_order_id(&self) -> Option<&ClientOrderId> {
-    self.client_order_id.as_ref()
-  }
-
-  /// Optional attached take-profit child order.
-  #[inline]
-  pub const fn take_profit(&self) -> Option<&ChildOrderBody> {
-    self.take_profit.as_ref()
-  }
-
-  /// Optional attached stop-loss child order.
-  #[inline]
-  pub const fn stop_loss(&self) -> Option<&ChildOrderBody> {
-    self.stop_loss.as_ref()
-  }
 }
 
 /// Request payload for placing a limit order via `POST /v1/orders`.
@@ -1005,155 +793,78 @@ impl PlaceMarketOrder {
 /// `max_slippage` is required on the wire and serializes as explicit `null` when `None`.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  new(
+    attrs(inline),
+    doc = "Creates a limit order request with its six required fields.",
+  ),
+  get(const, attrs(inline))
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct PlaceLimitOrder {
+  /// Target instrument symbol.
+  #[view(new(into))]
   symbol: Symbol,
+  /// Order side.
   side: Side,
+  /// Order size in underlying units.
   size: Decimal,
+  /// Limit price in USDC.
   price: Decimal,
+  /// Trigger price source (`mark` or `quote`).
   trigger_by: TriggerBy,
+  /// Maximum allowed slippage fraction (`None` serializes as JSON `null`).
   max_slippage: Option<Decimal>,
+  /// Optional reduce-only flag.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   reduce_only: Option<bool>,
+  /// Optional client order identifier.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   client_order_id: Option<ClientOrderId>,
+  /// Optional attached take-profit child order.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   take_profit: Option<ChildOrderBody>,
+  /// Optional attached stop-loss child order.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   stop_loss: Option<ChildOrderBody>,
-}
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl PlaceLimitOrder {
-  /// Creates a limit order request with its six required fields.
-  #[inline]
-  pub fn new(
-    symbol: impl Into<Symbol>,
-    side: Side,
-    size: Decimal,
-    price: Decimal,
-    trigger_by: TriggerBy,
-    max_slippage: Option<Decimal>,
-  ) -> Self {
-    Self {
-      symbol: symbol.into(),
-      side,
-      size,
-      price,
-      trigger_by,
-      max_slippage,
-      reduce_only: None,
-      client_order_id: None,
-      take_profit: None,
-      stop_loss: None,
-    }
-  }
-
-  /// Sets whether the order may only reduce an existing position.
-  #[must_use]
-  #[inline]
-  pub fn with_reduce_only(mut self, reduce_only: bool) -> Self {
-    self.reduce_only = Some(reduce_only);
-    self
-  }
-
-  /// Attaches a unique client order identifier.
-  #[must_use]
-  #[inline]
-  pub fn with_client_order_id(mut self, client_order_id: ClientOrderId) -> Self {
-    self.client_order_id = Some(client_order_id);
-    self
-  }
-
-  /// Attaches a take-profit child order.
-  #[must_use]
-  #[inline]
-  pub fn with_take_profit(mut self, take_profit: ChildOrderBody) -> Self {
-    self.take_profit = Some(take_profit);
-    self
-  }
-
-  /// Attaches a stop-loss child order.
-  #[must_use]
-  #[inline]
-  pub fn with_stop_loss(mut self, stop_loss: ChildOrderBody) -> Self {
-    self.stop_loss = Some(stop_loss);
-    self
-  }
-
-  /// Target instrument symbol.
-  #[inline]
-  pub const fn symbol(&self) -> &Symbol {
-    &self.symbol
-  }
-
-  /// Order side.
-  #[inline]
-  pub const fn side(&self) -> Side {
-    self.side
-  }
-
-  /// Order size in underlying units.
-  #[inline]
-  pub const fn size(&self) -> Decimal {
-    self.size
-  }
-
-  /// Limit price in USDC.
-  #[inline]
-  pub const fn price(&self) -> Decimal {
-    self.price
-  }
-
-  /// Trigger price source (`mark` or `quote`).
-  #[inline]
-  pub const fn trigger_by(&self) -> TriggerBy {
-    self.trigger_by
-  }
-
-  /// Maximum allowed slippage fraction (`None` serializes as JSON `null`).
-  #[inline]
-  pub const fn max_slippage(&self) -> Option<Decimal> {
-    self.max_slippage
-  }
-
-  /// Optional reduce-only flag.
-  #[inline]
-  pub const fn reduce_only(&self) -> Option<bool> {
-    self.reduce_only
-  }
-
-  /// Optional client order identifier.
-  #[inline]
-  pub fn client_order_id(&self) -> Option<&ClientOrderId> {
-    self.client_order_id.as_ref()
-  }
-
-  /// Optional attached take-profit child order.
-  #[inline]
-  pub const fn take_profit(&self) -> Option<&ChildOrderBody> {
-    self.take_profit.as_ref()
-  }
-
-  /// Optional attached stop-loss child order.
-  #[inline]
-  pub const fn stop_loss(&self) -> Option<&ChildOrderBody> {
-    self.stop_loss.as_ref()
-  }
 }
 
 /// Request payload for placing a standalone take-profit order via `POST /v1/orders`.
@@ -1162,95 +873,43 @@ impl PlaceLimitOrder {
 /// `take_profit`, or `stop_loss` fields. `max_slippage` serializes as explicit `null` when `None`.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  new(
+    attrs(inline),
+    doc = "Creates a standalone take-profit order request with its six required fields.",
+  ),
+  get(const, attrs(inline))
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct PlaceTakeProfitOrder {
+  /// Target instrument symbol.
+  #[view(new(into))]
   symbol: Symbol,
+  /// Order side (must reduce an existing position).
   side: Side,
+  /// Fixed size in underlying units or `"position"`.
+  #[view(new(into))]
   size: TriggerOrderSize,
+  /// Trigger price in USDC.
   trigger_price: Decimal,
+  /// Trigger price source (`mark` or `quote`).
   trigger_by: TriggerBy,
+  /// Maximum allowed slippage fraction (`None` serializes as JSON `null`).
   max_slippage: Option<Decimal>,
+  /// Optional client order identifier.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   client_order_id: Option<ClientOrderId>,
-}
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl PlaceTakeProfitOrder {
-  /// Creates a standalone take-profit order request with its six required fields.
-  #[inline]
-  pub fn new(
-    symbol: impl Into<Symbol>,
-    side: Side,
-    size: impl Into<TriggerOrderSize>,
-    trigger_price: Decimal,
-    trigger_by: TriggerBy,
-    max_slippage: Option<Decimal>,
-  ) -> Self {
-    Self {
-      symbol: symbol.into(),
-      side,
-      size: size.into(),
-      trigger_price,
-      trigger_by,
-      max_slippage,
-      client_order_id: None,
-    }
-  }
-
-  /// Attaches a unique client order identifier.
-  #[must_use]
-  #[inline]
-  pub fn with_client_order_id(mut self, client_order_id: ClientOrderId) -> Self {
-    self.client_order_id = Some(client_order_id);
-    self
-  }
-
-  /// Target instrument symbol.
-  #[inline]
-  pub const fn symbol(&self) -> &Symbol {
-    &self.symbol
-  }
-
-  /// Order side (must reduce an existing position).
-  #[inline]
-  pub const fn side(&self) -> Side {
-    self.side
-  }
-
-  /// Fixed size in underlying units or `"position"`.
-  #[inline]
-  pub const fn size(&self) -> TriggerOrderSize {
-    self.size
-  }
-
-  /// Trigger price in USDC.
-  #[inline]
-  pub const fn trigger_price(&self) -> Decimal {
-    self.trigger_price
-  }
-
-  /// Trigger price source (`mark` or `quote`).
-  #[inline]
-  pub const fn trigger_by(&self) -> TriggerBy {
-    self.trigger_by
-  }
-
-  /// Maximum allowed slippage fraction (`None` serializes as JSON `null`).
-  #[inline]
-  pub const fn max_slippage(&self) -> Option<Decimal> {
-    self.max_slippage
-  }
-
-  /// Optional client order identifier.
-  #[inline]
-  pub fn client_order_id(&self) -> Option<&ClientOrderId> {
-    self.client_order_id.as_ref()
-  }
 }
 
 /// Request payload for placing a standalone stop-loss order via `POST /v1/orders`.
@@ -1259,16 +918,38 @@ impl PlaceTakeProfitOrder {
 /// `take_profit`, or `stop_loss` fields. `max_slippage` serializes as explicit `null` when `None`.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  new(
+    attrs(inline),
+    doc = "Creates a standalone stop-loss order request with its six required fields.",
+  ),
+  get(const, attrs(inline))
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct PlaceStopLossOrder {
+  /// Target instrument symbol.
+  #[view(new(into))]
   symbol: Symbol,
+  /// Order side (must reduce an existing position).
   side: Side,
+  /// Fixed size in underlying units or `"position"`.
+  #[view(new(into))]
   size: TriggerOrderSize,
+  /// Trigger price in USDC.
   trigger_price: Decimal,
+  /// Trigger price source (`mark` or `quote`).
   trigger_by: TriggerBy,
+  /// Maximum allowed slippage fraction (`None` serializes as JSON `null`).
   max_slippage: Option<Decimal>,
+  /// Optional client order identifier.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
@@ -1276,86 +957,11 @@ pub struct PlaceStopLossOrder {
   client_order_id: Option<ClientOrderId>,
 }
 
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl PlaceStopLossOrder {
-  /// Creates a standalone stop-loss order request with its six required fields.
-  #[inline]
-  pub fn new(
-    symbol: impl Into<Symbol>,
-    side: Side,
-    size: impl Into<TriggerOrderSize>,
-    trigger_price: Decimal,
-    trigger_by: TriggerBy,
-    max_slippage: Option<Decimal>,
-  ) -> Self {
-    Self {
-      symbol: symbol.into(),
-      side,
-      size: size.into(),
-      trigger_price,
-      trigger_by,
-      max_slippage,
-      client_order_id: None,
-    }
-  }
-
-  /// Attaches a unique client order identifier.
-  #[must_use]
-  #[inline]
-  pub fn with_client_order_id(mut self, client_order_id: ClientOrderId) -> Self {
-    self.client_order_id = Some(client_order_id);
-    self
-  }
-
-  /// Target instrument symbol.
-  #[inline]
-  pub const fn symbol(&self) -> &Symbol {
-    &self.symbol
-  }
-
-  /// Order side (must reduce an existing position).
-  #[inline]
-  pub const fn side(&self) -> Side {
-    self.side
-  }
-
-  /// Fixed size in underlying units or `"position"`.
-  #[inline]
-  pub const fn size(&self) -> TriggerOrderSize {
-    self.size
-  }
-
-  /// Trigger price in USDC.
-  #[inline]
-  pub const fn trigger_price(&self) -> Decimal {
-    self.trigger_price
-  }
-
-  /// Trigger price source (`mark` or `quote`).
-  #[inline]
-  pub const fn trigger_by(&self) -> TriggerBy {
-    self.trigger_by
-  }
-
-  /// Maximum allowed slippage fraction (`None` serializes as JSON `null`).
-  #[inline]
-  pub const fn max_slippage(&self) -> Option<Decimal> {
-    self.max_slippage
-  }
-
-  /// Optional client order identifier.
-  #[inline]
-  pub fn client_order_id(&self) -> Option<&ClientOrderId> {
-    self.client_order_id.as_ref()
-  }
-}
-
 /// Tagged request body for `POST /v1/orders` (`type`: `market`, `limit`, `take_profit`, `stop_loss`).
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, From, IsVariant, TryUnwrap, Unwrap)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, From, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "type", rename_all = "snake_case"))]
 pub enum PlaceOrderBody {
@@ -1374,9 +980,8 @@ pub enum PlaceOrderBody {
 /// Encodes the API invariant that `symbol` and `client_order_id` cannot be combined.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, IsVariant, TryUnwrap, Unwrap)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 pub enum ListOrdersQuery {
   /// List all active (`queued`, `open`, `untriggered`) orders across every market.
   #[default]
@@ -1408,9 +1013,8 @@ impl From<ClientOrderId> for ListOrdersQuery {
 /// Encodes the API invariant that exactly one of `order_id` or `client_order_id` must be sent.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, From, IsVariant, TryUnwrap, Unwrap)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, From, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 pub enum CancelOrderTarget {
   /// Cancel by server-assigned UUID (`?order_id=...`).
   OrderId(OrderId),
@@ -1423,9 +1027,8 @@ pub enum CancelOrderTarget {
 /// Encodes the API invariant that exactly one of `all=true` or `symbol` must be sent.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 pub enum CancelOrdersTarget {
   /// Cancel all cancelable orders on every instrument (`?all=true`).
   All,
@@ -1444,12 +1047,58 @@ impl From<Symbol> for CancelOrdersTarget {
 /// Pagination and filter query parameters for `GET /v1/orders/history` and `GET /v1/fills`.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  new(
+    const,
+    attrs(inline),
+    doc = "Creates an empty query with no filters or cursor.",
+  ),
+  default,
+  get(const, attrs(inline))
+)]
 pub struct HistoryQuery {
+  /// Optional instrument filter.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(into, attrs(inline)),
+  )]
   symbol: Option<Symbol>,
+  /// Optional inclusive lower timestamp bound.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    get(by = copy),
+    with(attrs(inline)),
+  )]
   start: Option<Timestamp>,
+  /// Optional inclusive upper timestamp bound.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    get(by = copy),
+    with(attrs(inline)),
+  )]
   end: Option<Timestamp>,
+  /// Optional page size limit.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(attrs(inline)),
+  )]
   limit: Option<u16>,
+  /// Optional pagination cursor.
+  #[view(
+    option,
+    skip(ref, ref_mut),
+    new(init(value = None)),
+    with(into, attrs(inline)),
+  )]
   cursor: Option<Cursor>,
 }
 
@@ -1461,94 +1110,4 @@ impl HistoryQuery {
   pub const MIN_LIMIT: u16 = 1;
   /// Maximum allowed page size (`500`).
   pub const MAX_LIMIT: u16 = 500;
-
-  /// Creates an empty query with no filters or cursor.
-  #[inline]
-  pub const fn new() -> Self {
-    Self {
-      symbol: None,
-      start: None,
-      end: None,
-      limit: None,
-      cursor: None,
-    }
-  }
-
-  /// Restricts results to a single instrument symbol.
-  #[must_use]
-  #[inline]
-  pub fn with_symbol(mut self, symbol: impl Into<Symbol>) -> Self {
-    self.symbol = Some(symbol.into());
-    self
-  }
-
-  /// Restricts results to records at or after `start`.
-  #[must_use]
-  #[inline]
-  pub fn with_start(mut self, start: Timestamp) -> Self {
-    self.start = Some(start);
-    self
-  }
-
-  /// Restricts results to records at or before `end`.
-  #[must_use]
-  #[inline]
-  pub fn with_end(mut self, end: Timestamp) -> Self {
-    self.end = Some(end);
-    self
-  }
-
-  /// Sets the maximum number of records returned (`1..=500`).
-  #[must_use]
-  #[inline]
-  pub fn with_limit(mut self, limit: u16) -> Self {
-    self.limit = Some(limit);
-    self
-  }
-
-  /// Sets the pagination cursor obtained from a previous [`Page`](crate::Page).
-  #[must_use]
-  #[inline]
-  pub fn with_cursor(mut self, cursor: impl Into<Cursor>) -> Self {
-    self.cursor = Some(cursor.into());
-    self
-  }
-
-  /// Optional instrument filter.
-  #[inline]
-  pub fn symbol(&self) -> Option<&Symbol> {
-    self.symbol.as_ref()
-  }
-
-  /// Optional inclusive lower timestamp bound.
-  #[inline]
-  pub const fn start(&self) -> Option<Timestamp> {
-    self.start
-  }
-
-  /// Optional inclusive upper timestamp bound.
-  #[inline]
-  pub const fn end(&self) -> Option<Timestamp> {
-    self.end
-  }
-
-  /// Optional page size limit.
-  #[inline]
-  pub const fn limit(&self) -> Option<u16> {
-    self.limit
-  }
-
-  /// Optional pagination cursor.
-  #[inline]
-  pub fn cursor(&self) -> Option<&Cursor> {
-    self.cursor.as_ref()
-  }
-}
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl Default for HistoryQuery {
-  #[inline]
-  fn default() -> Self {
-    Self::new()
-  }
 }

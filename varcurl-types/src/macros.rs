@@ -170,25 +170,20 @@ macro_rules! string_value {
       derive_more::From,
       derive_more::Into,
       derive_more::Deref,
+      ::vitrina::View,
     )]
+    #[view(new(
+      const,
+      attrs(inline),
+      doc = "Creates a value from its underlying `SmolStr`."
+    ))]
     #[repr(transparent)]
     #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
     #[cfg_attr(feature = "serde", serde(transparent))]
-    pub struct $name(smol_str::SmolStr);
-
-    impl $name {
-      /// Creates a value from its underlying `SmolStr`.
-      #[inline]
-      pub const fn new(value: smol_str::SmolStr) -> Self {
-        Self(value)
-      }
-
-      /// Returns the underlying string slice.
-      #[inline]
-      pub fn as_str(&self) -> &str {
-        &self.0
-      }
-    }
+    pub struct $name(
+      #[view(get(rename = as_str, attrs(inline), doc = "Returns the underlying string slice."))]
+      smol_str::SmolStr,
+    );
 
     string_newtype_impls!($name);
   };

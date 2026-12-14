@@ -16,9 +16,6 @@ derive_more = { version = "2", default-features = false, features = [
   "display",
   "from",
   "into",
-  "is_variant",
-  "try_unwrap",
-  "unwrap",
 ] }
 jiff = { version = "1", default-features = false }
 rust_decimal = { version = "1", default-features = false }
@@ -27,6 +24,7 @@ serde_json = { version = "1", default-features = false, features = ["alloc"] }
 smol_str = { version = "0.3", default-features = false }
 thiserror = { version = "2", default-features = false }
 uuid = { version = "1", default-features = false }
+vitrina = { version = "0.1", default-features = false, features = ["derive", "uuid_1"] }
 
 varcurl-types = { version = "0.0.1", path = "varcurl-types", default-features = false }
 varcurl-proto = { version = "0.0.1", path = "varcurl-proto", default-features = false }

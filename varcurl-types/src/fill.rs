@@ -1,15 +1,15 @@
-use derive_more::{Display, IsVariant, TryUnwrap, Unwrap};
+use derive_more::Display;
 use jiff::Timestamp;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 use smol_str::SmolStr;
+use vitrina::View;
 
 use crate::{ClientOrderId, Decimal, OrderId, Side, Symbol, TradeId};
 
 /// Origin of a confirmed fill returned in [`Fill::trade_type`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum TradeType {
@@ -57,78 +57,33 @@ open_str_enum_impls!(TradeType, "a trade origin type");
 /// Confirmed trade returned in `GET /v1/fills`.
 ///
 /// Notional value is `size * price`. Variational Omni charges zero trading fees.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct Fill {
+  /// Server-assigned unique trade identifier.
   trade_id: TradeId,
+  /// Order identifier that produced this fill (`None` for liquidations or non-order settlements).
   order_id: Option<OrderId>,
+  /// Client order identifier if supplied on the originating order.
   client_order_id: Option<ClientOrderId>,
+  /// Instrument symbol (retained after delisting; `None` if unidentifiable or unsupported).
   symbol: Option<Symbol>,
+  /// Origin of this trade (`trade`, `liquidation`, `settlement`, or `settlement_market_delisted`).
   #[cfg_attr(feature = "serde", serde(rename = "type"))]
   trade_type: TradeType,
+  /// Side of the trade (`buy` or `sell`).
   side: Side,
+  /// Size of the trade in underlying-asset units.
   size: Decimal,
+  /// Execution price in USDC.
   price: Decimal,
+  /// Trade confirmation timestamp.
+  #[view(get(by = copy))]
   #[cfg_attr(
     feature = "serde",
     serde(with = "crate::utils::serde::timestamp_millis")
   )]
   created_at: Timestamp,
-}
-
-impl Fill {
-  /// Server-assigned unique trade identifier.
-  #[inline]
-  pub const fn trade_id(&self) -> TradeId {
-    self.trade_id
-  }
-
-  /// Order identifier that produced this fill (`None` for liquidations or non-order settlements).
-  #[inline]
-  pub const fn order_id(&self) -> Option<OrderId> {
-    self.order_id
-  }
-
-  /// Client order identifier if supplied on the originating order.
-  #[inline]
-  pub fn client_order_id(&self) -> Option<&ClientOrderId> {
-    self.client_order_id.as_ref()
-  }
-
-  /// Instrument symbol (retained after delisting; `None` if unidentifiable or unsupported).
-  #[inline]
-  pub fn symbol(&self) -> Option<&Symbol> {
-    self.symbol.as_ref()
-  }
-
-  /// Origin of this trade (`trade`, `liquidation`, `settlement`, or `settlement_market_delisted`).
-  #[inline]
-  pub const fn trade_type(&self) -> &TradeType {
-    &self.trade_type
-  }
-
-  /// Side of the trade (`buy` or `sell`).
-  #[inline]
-  pub const fn side(&self) -> Side {
-    self.side
-  }
-
-  /// Size of the trade in underlying-asset units.
-  #[inline]
-  pub const fn size(&self) -> Decimal {
-    self.size
-  }
-
-  /// Execution price in USDC.
-  #[inline]
-  pub const fn price(&self) -> Decimal {
-    self.price
-  }
-
-  /// Trade confirmation timestamp.
-  #[inline]
-  pub const fn created_at(&self) -> Timestamp {
-    self.created_at
-  }
 }

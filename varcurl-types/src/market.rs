@@ -1,15 +1,15 @@
-use derive_more::{Display, IsVariant, TryUnwrap, Unwrap};
+use derive_more::Display;
 use jiff::Timestamp;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 use smol_str::SmolStr;
+use vitrina::View;
 
 use crate::{Decimal, MarginMode, PricePrecision, Symbol};
 
 /// API-wide availability state returned by `GET /v1/status`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum ApiStatus {
@@ -51,25 +51,18 @@ impl ApiStatus {
 open_str_enum_impls!(ApiStatus, "an API availability status");
 
 /// Response body returned by `GET /v1/status`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct Status {
+  /// API-wide availability state.
   status: ApiStatus,
 }
 
-impl Status {
-  /// Returns the API-wide availability state.
-  #[inline]
-  pub const fn status(&self) -> &ApiStatus {
-    &self.status
-  }
-}
-
 /// Trading status for an individual market returned in [`Instrument::status`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum MarketStatus {
@@ -112,28 +105,44 @@ open_str_enum_impls!(MarketStatus, "a market trading status");
 
 /// Listed market specification and order rules returned by `GET /v1/instruments` and
 /// `GET /v1/instruments/{symbol}`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct Instrument {
+  /// Public instrument symbol (for example, `BTC-PERP` or `XAU-SWAP`).
   symbol: Symbol,
+  /// Underlying asset code (for example, `BTC` or `XAU`).
+  #[view(get(const = false))]
   underlying: SmolStr,
+  /// Settlement asset code (for example, `USDC`).
+  #[view(get(const = false))]
   settlement_asset: SmolStr,
+  /// Underlying units per external contract. API order and position sizes are already expressed in
+  /// underlying units, so notional is `abs(size) * price` without re-applying this multiplier.
   contract_multiplier: i32,
+  /// Price precision limits enforced on submitted orders.
   price_precision: PricePrecision,
+  /// Minimum order notional in USDC.
   min_notional: Decimal,
+  /// Whether only reduce-only orders are currently accepted on this instrument.
   close_only: bool,
+  /// Margin modes supported by this instrument.
   margin_modes: std::vec::Vec<MarginMode>,
+  /// Current trading status, or `None` if no status update has been received yet.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   status: Option<MarketStatus>,
+  /// Required order size increment, or `None` when no positive price is available.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   size_step: Option<Decimal>,
+  /// Next scheduled session opening time (`None` for 24/7 markets).
+  #[view(get(by = copy))]
   #[cfg_attr(
     feature = "serde",
     serde(
@@ -143,6 +152,8 @@ pub struct Instrument {
     )
   )]
   next_open_at: Option<Timestamp>,
+  /// Next scheduled session closing time (`None` for 24/7 markets).
+  #[view(get(by = copy))]
   #[cfg_attr(
     feature = "serde",
     serde(
@@ -152,6 +163,8 @@ pub struct Instrument {
     )
   )]
   next_close_at: Option<Timestamp>,
+  /// Scheduled delisting timestamp, if a delisting has been scheduled.
+  #[view(get(by = copy))]
   #[cfg_attr(
     feature = "serde",
     serde(
@@ -163,104 +176,29 @@ pub struct Instrument {
   scheduled_delist_at: Option<Timestamp>,
 }
 
-impl Instrument {
-  /// Public instrument symbol (for example, `BTC-PERP` or `XAU-SWAP`).
-  #[inline]
-  pub const fn symbol(&self) -> &Symbol {
-    &self.symbol
-  }
-
-  /// Underlying asset code (for example, `BTC` or `XAU`).
-  #[inline]
-  pub fn underlying(&self) -> &str {
-    self.underlying.as_str()
-  }
-
-  /// Settlement asset code (for example, `USDC`).
-  #[inline]
-  pub fn settlement_asset(&self) -> &str {
-    self.settlement_asset.as_str()
-  }
-
-  /// Underlying units per external contract. API order and position sizes are already expressed in
-  /// underlying units, so notional is `abs(size) * price` without re-applying this multiplier.
-  #[inline]
-  pub const fn contract_multiplier(&self) -> i32 {
-    self.contract_multiplier
-  }
-
-  /// Price precision limits enforced on submitted orders.
-  #[inline]
-  pub const fn price_precision(&self) -> PricePrecision {
-    self.price_precision
-  }
-
-  /// Minimum order notional in USDC.
-  #[inline]
-  pub const fn min_notional(&self) -> Decimal {
-    self.min_notional
-  }
-
-  /// Whether only reduce-only orders are currently accepted on this instrument.
-  #[inline]
-  pub const fn close_only(&self) -> bool {
-    self.close_only
-  }
-
-  /// Margin modes supported by this instrument.
-  #[inline]
-  pub fn margin_modes(&self) -> &[MarginMode] {
-    &self.margin_modes
-  }
-
-  /// Current trading status, or `None` if no status update has been received yet.
-  #[inline]
-  pub const fn status(&self) -> Option<&MarketStatus> {
-    self.status.as_ref()
-  }
-
-  /// Required order size increment, or `None` when no positive price is available.
-  #[inline]
-  pub const fn size_step(&self) -> Option<Decimal> {
-    self.size_step
-  }
-
-  /// Next scheduled session opening time (`None` for 24/7 markets).
-  #[inline]
-  pub const fn next_open_at(&self) -> Option<Timestamp> {
-    self.next_open_at
-  }
-
-  /// Next scheduled session closing time (`None` for 24/7 markets).
-  #[inline]
-  pub const fn next_close_at(&self) -> Option<Timestamp> {
-    self.next_close_at
-  }
-
-  /// Scheduled delisting timestamp, if a delisting has been scheduled.
-  #[inline]
-  pub const fn scheduled_delist_at(&self) -> Option<Timestamp> {
-    self.scheduled_delist_at
-  }
-}
-
 /// Latest mark and index prices for one instrument returned by `GET /v1/tickers` and
 /// `GET /v1/tickers/{symbol}`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct Ticker {
+  /// Instrument symbol.
   symbol: Symbol,
+  /// Latest mark price, or `None` until the first quote is received.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   mark_price: Option<Decimal>,
+  /// Latest index price, or `None` until the first quote is received.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   index_price: Option<Decimal>,
+  /// Timestamp of the last received quote, or `None` until the first quote is received.
+  #[view(get(by = copy))]
   #[cfg_attr(
     feature = "serde",
     serde(
@@ -270,30 +208,4 @@ pub struct Ticker {
     )
   )]
   updated_at: Option<Timestamp>,
-}
-
-impl Ticker {
-  /// Instrument symbol.
-  #[inline]
-  pub const fn symbol(&self) -> &Symbol {
-    &self.symbol
-  }
-
-  /// Latest mark price, or `None` until the first quote is received.
-  #[inline]
-  pub const fn mark_price(&self) -> Option<Decimal> {
-    self.mark_price
-  }
-
-  /// Latest index price, or `None` until the first quote is received.
-  #[inline]
-  pub const fn index_price(&self) -> Option<Decimal> {
-    self.index_price
-  }
-
-  /// Timestamp of the last received quote, or `None` until the first quote is received.
-  #[inline]
-  pub const fn updated_at(&self) -> Option<Timestamp> {
-    self.updated_at
-  }
 }
