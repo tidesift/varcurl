@@ -1,20 +1,21 @@
 <div align="center">
+
 <h1>varcurl-types</h1>
-</div>
-<div align="center">
 
-Pure `no_std` wire data models and `serde` codecs for Variational (Omni)'s REST `/v1` API and
-public market statistics — zero HTTP transport, I/O runtime, or cryptographic dependencies.
+[![GitHub][github-badge]][github-url]
+[![Crates.io][crates-badge]][crates-url]
+[![Docs.rs][docs-badge]][docs-url]
+[![CI][ci-badge]][ci-url]
+[![Coverage][codecov-badge]][codecov-url]
+[![License][license-badge]](#license)
 
-[<img alt="github" src="https://img.shields.io/badge/github-tidesift/varcurl-8da0cb?style=for-the-badge&logo=Github" height="22">][Github-url]
-[<img alt="Build" src="https://img.shields.io/github/actions/workflow/status/tidesift/varcurl/ci.yml?logo=Github-Actions&style=for-the-badge" height="22">][CI-url]
-[<img alt="codecov" src="https://img.shields.io/codecov/c/gh/tidesift/varcurl?style=for-the-badge&logo=codecov" height="22">][codecov-url]
+**Pure `no_std` wire data models and `serde` codecs for Variational (Omni).**
 
-[<img alt="docs.rs" src="https://img.shields.io/badge/docs.rs-varcurl--types-66c2a5?style=for-the-badge&labelColor=555555&logo=docs.rs" height="20">][doc-url]
-[<img alt="crates.io" src="https://img.shields.io/crates/v/varcurl-types?style=for-the-badge&logo=rust" height="22">][crates-url]
-<img alt="license" src="https://img.shields.io/badge/License-Apache%202.0/MIT-blue.svg?style=for-the-badge" height="22">
+Typed models for the REST `/v1` API and public `/metadata/v2/stats` with zero HTTP transport, I/O runtime, or cryptographic dependencies.
 
 </div>
+
+---
 
 ## What it is
 
@@ -104,8 +105,15 @@ See [LICENSE-APACHE](../LICENSE-APACHE), [LICENSE-MIT](../LICENSE-MIT) for detai
 
 Copyright (c) 2026 TideSift Authors.
 
-[Github-url]: https://github.com/tidesift/varcurl/
-[CI-url]: https://github.com/tidesift/varcurl/actions/workflows/ci.yml
-[codecov-url]: https://app.codecov.io/gh/tidesift/varcurl/
-[doc-url]: https://docs.rs/varcurl-types
+[github-badge]: https://img.shields.io/badge/github-tidesift%2Fvarcurl-164E63?style=flat-square&logo=github&logoColor=67E8F9&labelColor=09121F
+[crates-badge]: https://img.shields.io/crates/v/varcurl-types?style=flat-square&logo=rust&logoColor=67E8F9&label=crates.io&labelColor=09121F&color=0891B2
+[docs-badge]: https://img.shields.io/docsrs/varcurl-types?style=flat-square&logo=docsdotrs&logoColor=67E8F9&label=docs.rs&labelColor=09121F&color=0E7490
+[ci-badge]: https://img.shields.io/github/actions/workflow/status/tidesift/varcurl/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=67E8F9&label=ci&labelColor=09121F
+[codecov-badge]: https://img.shields.io/codecov/c/github/tidesift/varcurl?style=flat-square&logo=codecov&logoColor=22D3EE&label=coverage&labelColor=09121F
+[license-badge]: https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-1E3548?style=flat-square&labelColor=09121F
+
+[github-url]: https://github.com/tidesift/varcurl
 [crates-url]: https://crates.io/crates/varcurl-types
+[docs-url]: https://docs.rs/varcurl-types
+[ci-url]: https://github.com/tidesift/varcurl/actions/workflows/ci.yml
+[codecov-url]: https://app.codecov.io/gh/tidesift/varcurl
