@@ -6,6 +6,7 @@ use core::{
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 use smol_str::SmolStr;
+use vitrina::View;
 
 use crate::error::ParseDecimalError;
 
@@ -15,7 +16,8 @@ use crate::error::ParseDecimalError;
 /// margin amounts as decimal strings without scientific notation. Trailing fractional
 /// zeros are preserved across parse and serialize round-trips, and [`Decimal::normalize`]
 /// strips them when canonical comparison or precision validation is needed.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, View)]
+#[view(view = copy, skip)]
 #[repr(transparent)]
 pub struct Decimal(rust_decimal::Decimal);
 

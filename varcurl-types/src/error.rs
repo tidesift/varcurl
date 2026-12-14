@@ -1,5 +1,3 @@
-use derive_more::{IsVariant, TryUnwrap, Unwrap};
-
 #[cfg(any(feature = "std", feature = "alloc"))]
 use core::time::Duration;
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -10,6 +8,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use smol_str::SmolStr;
+use vitrina::View;
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::{RequestId, order::Order};
@@ -59,11 +58,13 @@ pub struct ParseTriggerOrderSizeError(#[from] pub(crate) ParseDecimalError);
 ///
 /// Variational Omni requires client order identifiers to be 1 to 36 ASCII bytes drawn from
 /// `[A-Za-z0-9_:-]`.
-#[derive(
-  Debug, Copy, Clone, PartialEq, Eq, Hash, thiserror::Error, IsVariant, TryUnwrap, Unwrap,
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, thiserror::Error, View)]
+#[view(
+  view = copy,
+  is(attrs(inline)),
+  unwrap(attrs(inline)),
+  try_unwrap(attrs(inline)),
 )]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
 pub enum ParseClientOrderIdError {
   /// The identifier was empty.
   #[error("client order id must not be empty")]
@@ -83,9 +84,8 @@ pub enum ParseClientOrderIdError {
 /// [`ErrorCode::Other`] unless `strict-serde` is enabled.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, IsVariant, TryUnwrap, Unwrap, Display)]
-#[unwrap(ref, ref_mut)]
-#[try_unwrap(ref, ref_mut)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
+#[view(is(attrs(inline)), unwrap(attrs(inline)), try_unwrap(attrs(inline)))]
 #[display("{}", self.as_str())]
 #[non_exhaustive]
 pub enum ErrorCode {
@@ -327,49 +327,45 @@ open_str_enum_impls!(ErrorCode, "an API error code");
 /// Field-level validation error reported in [`ErrorBody::error_fields`].
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct InvalidField {
-  field: SmolStr,
-  code: SmolStr,
-}
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl InvalidField {
   /// Dotted path of the invalid request field.
-  #[inline]
-  pub fn field(&self) -> &str {
-    self.field.as_str()
-  }
-
+  field: SmolStr,
   /// Machine-readable validation error code for [`field`](Self::field).
-  #[inline]
-  pub fn code(&self) -> &str {
-    self.code.as_str()
-  }
+  code: SmolStr,
 }
 
 /// Standard JSON error envelope returned by Variational Omni `/v1` endpoints.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, thiserror::Error, View)]
+#[view(get(const, attrs(inline)))]
 #[error("{error_code}: {error_message}")]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct ErrorBody {
+  /// Stable machine-readable error code for programmatic handling.
   error_code: ErrorCode,
+  /// Human-readable error explanation (subject to change across server releases).
+  #[view(get(const = false))]
   error_message: SmolStr,
+  /// Request correlation identifier matching `x-request-id`, if present.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   request_id: Option<RequestId>,
+  /// Suggested retry delay in milliseconds, if present.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   retry_after_ms: Option<u64>,
+  /// Server clock used to validate `x-request-timestamp-ms` on `timestamp_out_of_window`.
+  #[view(get(rename = server_time, by = copy))]
   #[cfg_attr(
     feature = "serde",
     serde(
@@ -379,11 +375,15 @@ pub struct ErrorBody {
     )
   )]
   server_time_ms: Option<Timestamp>,
+  /// Field-level validation errors for `validation_failed`, `invalid_price_increment`, and
+  /// `invalid_trigger_price`.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   error_fields: Option<std::vec::Vec<InvalidField>>,
+  /// Order associated with `duplicate_client_order_id`, `order_filled`, `order_rejected`, or
+  /// `order_queued`, when retrievable.
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
@@ -393,30 +393,6 @@ pub struct ErrorBody {
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 impl ErrorBody {
-  /// Stable machine-readable error code for programmatic handling.
-  #[inline]
-  pub const fn error_code(&self) -> &ErrorCode {
-    &self.error_code
-  }
-
-  /// Human-readable error explanation (subject to change across server releases).
-  #[inline]
-  pub fn error_message(&self) -> &str {
-    self.error_message.as_str()
-  }
-
-  /// Request correlation identifier matching `x-request-id`, if present.
-  #[inline]
-  pub fn request_id(&self) -> Option<&RequestId> {
-    self.request_id.as_ref()
-  }
-
-  /// Suggested retry delay in milliseconds, if present.
-  #[inline]
-  pub const fn retry_after_ms(&self) -> Option<u64> {
-    self.retry_after_ms
-  }
-
   /// Suggested retry delay as a [`Duration`], if present.
   #[inline]
   pub const fn retry_after(&self) -> Option<Duration> {
@@ -426,29 +402,9 @@ impl ErrorBody {
     }
   }
 
-  /// Server clock used to validate `x-request-timestamp-ms` on `timestamp_out_of_window`.
-  #[inline]
-  pub const fn server_time(&self) -> Option<Timestamp> {
-    self.server_time_ms
-  }
-
   /// Server clock in Unix epoch milliseconds on `timestamp_out_of_window`.
   #[inline]
   pub fn server_time_ms(&self) -> Option<i64> {
     self.server_time_ms.map(Timestamp::as_millisecond)
-  }
-
-  /// Field-level validation errors for `validation_failed`, `invalid_price_increment`, and
-  /// `invalid_trigger_price`.
-  #[inline]
-  pub fn error_fields(&self) -> Option<&[InvalidField]> {
-    self.error_fields.as_deref()
-  }
-
-  /// Order associated with `duplicate_client_order_id`, `order_filled`, `order_rejected`, or
-  /// `order_queued`, when retrievable.
-  #[inline]
-  pub fn order(&self) -> Option<&Order> {
-    self.order.as_deref()
   }
 }

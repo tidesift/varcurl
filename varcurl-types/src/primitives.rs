@@ -1,11 +1,12 @@
 use core::{fmt, str::FromStr};
 
-use derive_more::{Display, From, Into, IsVariant};
+use derive_more::{From, Into};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use smol_str::SmolStr;
 use uuid::Uuid;
+use vitrina::View;
 
 use crate::{
   Decimal,
@@ -21,25 +22,17 @@ use crate::error::ParseClientOrderIdError;
 macro_rules! uuid_id {
   ($name:ident, $description:literal) => {
     #[doc = $description]
-    #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, From, Into)]
+    #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, From, Into, View)]
+    #[view(view = copy, get(const, attrs(inline)))]
+    #[view(new(
+      const,
+      attrs(inline),
+      doc = "Creates an identifier from a raw [`Uuid`]."
+    ))]
     #[repr(transparent)]
     #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
     #[cfg_attr(feature = "serde", serde(transparent))]
-    pub struct $name(Uuid);
-
-    impl $name {
-      /// Creates an identifier from a raw [`Uuid`].
-      #[inline]
-      pub const fn new(uuid: Uuid) -> Self {
-        Self(uuid)
-      }
-
-      /// Returns the underlying [`Uuid`].
-      #[inline]
-      pub const fn as_uuid(self) -> Uuid {
-        self.0
-      }
-    }
+    pub struct $name(#[view(get(rename = as_uuid, doc = "Returns the underlying [`Uuid`]."))] Uuid);
 
     impl AsRef<Uuid> for $name {
       #[inline]
@@ -82,10 +75,16 @@ uuid_id!(
 );
 
 /// Side of an order or confirmed trade (`"buy"` or `"sell"`).
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, IsVariant, Display)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  view = copy,
+  as_str(attrs(inline), doc = "Returns the wire-format side string."),
+  display,
+  rename_all = "snake_case",
+  is(attrs(inline)),
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
-#[display("{}", self.as_str())]
 pub enum Side {
   /// Buy (`"buy"`).
   Buy,
@@ -94,15 +93,6 @@ pub enum Side {
 }
 
 impl Side {
-  /// Returns the wire-format side string.
-  #[inline]
-  pub const fn as_str(self) -> &'static str {
-    match self {
-      Self::Buy => "buy",
-      Self::Sell => "sell",
-    }
-  }
-
   /// Returns the opposite side.
   #[inline]
   pub const fn opposite(self) -> Self {
@@ -124,10 +114,19 @@ impl Side {
 closed_str_enum_impls!(Side, ParseSideError);
 
 /// Price reference that decides when a waiting limit, take-profit, or stop-loss order triggers.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, IsVariant, Display)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  view = copy,
+  as_str(
+    attrs(inline),
+    doc = "Returns the wire-format trigger price source string.",
+  ),
+  display,
+  rename_all = "snake_case",
+  is(attrs(inline)),
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
-#[display("{}", self.as_str())]
 pub enum TriggerBy {
   /// The market's mark price (`"mark"`).
   Mark,
@@ -136,15 +135,6 @@ pub enum TriggerBy {
 }
 
 impl TriggerBy {
-  /// Returns the wire-format trigger price source string.
-  #[inline]
-  pub const fn as_str(self) -> &'static str {
-    match self {
-      Self::Mark => "mark",
-      Self::Quote => "quote",
-    }
-  }
-
   fn from_str_inner(s: &str) -> Result<Self, ParseTriggerByError> {
     match s {
       "mark" => Ok(Self::Mark),
@@ -160,10 +150,16 @@ closed_str_enum_impls!(TriggerBy, ParseTriggerByError);
 ///
 /// Unifies the OpenAPI `MarginMode` and `PositionMarginMode` schemas, which share the same
 /// two-variant representation.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, IsVariant, Display)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  view = copy,
+  as_str(attrs(inline), doc = "Returns the wire-format margin mode string."),
+  display,
+  rename_all = "snake_case",
+  is(attrs(inline)),
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
-#[display("{}", self.as_str())]
 pub enum MarginMode {
   /// Shared cross-margin collateral (`"cross"`).
   Cross,
@@ -172,15 +168,6 @@ pub enum MarginMode {
 }
 
 impl MarginMode {
-  /// Returns the wire-format margin mode string.
-  #[inline]
-  pub const fn as_str(self) -> &'static str {
-    match self {
-      Self::Cross => "cross",
-      Self::Isolated => "isolated",
-    }
-  }
-
   fn from_str_inner(s: &str) -> Result<Self, ParseMarginModeError> {
     match s {
       "cross" => Ok(Self::Cross),
@@ -193,10 +180,19 @@ impl MarginMode {
 closed_str_enum_impls!(MarginMode, ParseMarginModeError);
 
 /// Size behavior for a take-profit or stop-loss child order attached to a parent order.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default, IsVariant, Display)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default, View)]
+#[view(
+  view = copy,
+  as_str(
+    attrs(inline),
+    doc = "Returns the wire-format child order sizing mode string.",
+  ),
+  display,
+  rename_all = "snake_case",
+  is(attrs(inline)),
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
-#[display("{}", self.as_str())]
 pub enum ChildOrderSize {
   /// Use the parent order's size (`"parent"`, API default).
   #[default]
@@ -206,15 +202,6 @@ pub enum ChildOrderSize {
 }
 
 impl ChildOrderSize {
-  /// Returns the wire-format child order sizing mode string.
-  #[inline]
-  pub const fn as_str(self) -> &'static str {
-    match self {
-      Self::Parent => "parent",
-      Self::Position => "position",
-    }
-  }
-
   fn from_str_inner(s: &str) -> Result<Self, ParseChildOrderSizeError> {
     match s {
       "parent" => Ok(Self::Parent),
@@ -230,49 +217,29 @@ closed_str_enum_impls!(ChildOrderSize, ParseChildOrderSizeError);
 ///
 /// Orders whose `price` or `trigger_price` violate these rules are rejected with
 /// `invalid_price_increment`. Trailing fractional zeros do not affect validation.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, View)]
+#[view(
+  view = copy,
+  new(
+    const,
+    attrs(inline),
+    doc = "Creates a `PricePrecision` rule from its three precision bounds.",
+  ),
+  get(const, attrs(inline)),
+)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct PricePrecision {
+  /// Decimal places always allowed for prices of `1` or more, regardless of the integer part.
   min_decimal_figures: i32,
+  /// Maximum significant digits for prices strictly below `1` (leading zeros excluded).
   max_decimal_only_figures: i32,
+  /// Maximum significant digits for prices of `1` or more that use more than
+  /// [`min_decimal_figures`](Self::min_decimal_figures) decimal places.
   max_significant_figures: i32,
 }
 
 impl PricePrecision {
-  /// Creates a `PricePrecision` rule from its three precision bounds.
-  #[inline]
-  pub const fn new(
-    min_decimal_figures: i32,
-    max_decimal_only_figures: i32,
-    max_significant_figures: i32,
-  ) -> Self {
-    Self {
-      min_decimal_figures,
-      max_decimal_only_figures,
-      max_significant_figures,
-    }
-  }
-
-  /// Decimal places always allowed for prices of `1` or more, regardless of the integer part.
-  #[inline]
-  pub const fn min_decimal_figures(&self) -> i32 {
-    self.min_decimal_figures
-  }
-
-  /// Maximum significant digits for prices strictly below `1` (leading zeros excluded).
-  #[inline]
-  pub const fn max_decimal_only_figures(&self) -> i32 {
-    self.max_decimal_only_figures
-  }
-
-  /// Maximum significant digits for prices of `1` or more that use more than
-  /// [`min_decimal_figures`](Self::min_decimal_figures) decimal places.
-  #[inline]
-  pub const fn max_significant_figures(&self) -> i32 {
-    self.max_significant_figures
-  }
-
   /// Returns `true` if `price` is strictly positive and satisfies these precision bounds.
   ///
   /// Trailing fractional zeros are normalized away before checking, matching the venue rule.
@@ -332,9 +299,16 @@ string_value!(
 /// reused when retrying ambiguous `outcome_unknown` placements to prevent duplicate orders.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Into)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Into, View)]
 #[repr(transparent)]
-pub struct ClientOrderId(SmolStr);
+pub struct ClientOrderId(
+  #[view(get(
+    rename = as_str,
+    attrs(inline),
+    doc = "Returns the underlying string slice.",
+  ))]
+  SmolStr,
+);
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 impl ClientOrderId {
@@ -350,12 +324,6 @@ impl ClientOrderId {
   pub fn new(value: impl AsRef<str> + Into<SmolStr>) -> Result<Self, ParseClientOrderIdError> {
     Self::validate(value.as_ref())?;
     Ok(Self(value.into()))
-  }
-
-  /// Returns the underlying string slice.
-  #[inline]
-  pub fn as_str(&self) -> &str {
-    self.0.as_str()
   }
 
   fn validate(s: &str) -> Result<(), ParseClientOrderIdError> {
@@ -521,16 +489,23 @@ const _: () = {
 /// cursors; other list endpoints return all items with both cursors omitted.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
+#[view(get(const, attrs(inline)))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct Page<T> {
+  /// The slice of items in this page.
+  #[view(into(attrs(inline)))]
   results: std::vec::Vec<T>,
+  /// The cursor for older results (`next`), if any.
+  #[view(get(rename = next_cursor))]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
   next: Option<Cursor>,
+  /// The cursor for newer results (`prev`), if any.
+  #[view(get(rename = prev_cursor))]
   #[cfg_attr(
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
@@ -540,39 +515,15 @@ pub struct Page<T> {
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 impl<T> Page<T> {
-  /// Returns the slice of items in this page.
-  #[inline]
-  pub fn results(&self) -> &[T] {
-    &self.results
-  }
-
-  /// Consumes the page and returns the underlying items vector.
-  #[inline]
-  pub fn into_results(self) -> std::vec::Vec<T> {
-    self.results
-  }
-
   /// Returns the number of items in this page.
   #[inline]
-  pub fn len(&self) -> usize {
+  pub const fn len(&self) -> usize {
     self.results.len()
   }
 
   /// Returns `true` if this page contains no items.
   #[inline]
-  pub fn is_empty(&self) -> bool {
+  pub const fn is_empty(&self) -> bool {
     self.results.is_empty()
-  }
-
-  /// Returns the cursor for older results (`next`), if any.
-  #[inline]
-  pub fn next_cursor(&self) -> Option<&Cursor> {
-    self.next.as_ref()
-  }
-
-  /// Returns the cursor for newer results (`prev`), if any.
-  #[inline]
-  pub fn prev_cursor(&self) -> Option<&Cursor> {
-    self.prev.as_ref()
   }
 }
