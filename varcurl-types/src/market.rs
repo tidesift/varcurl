@@ -2,10 +2,9 @@ use derive_more::Display;
 use jiff::Timestamp;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
-use smol_str::SmolStr;
 use vitrina::View;
 
-use crate::{Decimal, MarginMode, PricePrecision, Symbol};
+use crate::{Decimal, MarginMode, PricePrecision, Symbol, Utf8Bytes};
 
 /// API-wide availability state returned by `GET /v1/status`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
@@ -20,7 +19,7 @@ pub enum ApiStatus {
   /// API is undergoing maintenance (`"maintenance"`, reserved).
   Maintenance,
   /// An API status string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 impl ApiStatus {
@@ -35,15 +34,12 @@ impl ApiStatus {
     }
   }
 
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    match src.as_ref() {
-      "ok" => Self::Ok,
-      "cancel_only" => Self::CancelOnly,
-      "maintenance" => Self::Maintenance,
-      _ => Self::Other(src.into()),
+  fn from_known_str(s: &str) -> Option<Self> {
+    match s {
+      "ok" => Some(Self::Ok),
+      "cancel_only" => Some(Self::CancelOnly),
+      "maintenance" => Some(Self::Maintenance),
+      _ => None,
     }
   }
 }
@@ -73,7 +69,7 @@ pub enum MarketStatus {
   /// Market is halted (`"halted"`).
   Halted,
   /// A market status string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 impl MarketStatus {
@@ -88,15 +84,12 @@ impl MarketStatus {
     }
   }
 
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    match src.as_ref() {
-      "open" => Self::Open,
-      "closed" => Self::Closed,
-      "halted" => Self::Halted,
-      _ => Self::Other(src.into()),
+  fn from_known_str(s: &str) -> Option<Self> {
+    match s {
+      "open" => Some(Self::Open),
+      "closed" => Some(Self::Closed),
+      "halted" => Some(Self::Halted),
+      _ => None,
     }
   }
 }
@@ -114,10 +107,10 @@ pub struct Instrument {
   symbol: Symbol,
   /// Underlying asset code (for example, `BTC` or `XAU`).
   #[view(get(const = false))]
-  underlying: SmolStr,
+  underlying: Utf8Bytes,
   /// Settlement asset code (for example, `USDC`).
   #[view(get(const = false))]
-  settlement_asset: SmolStr,
+  settlement_asset: Utf8Bytes,
   /// Underlying units per external contract. API order and position sizes are already expressed in
   /// underlying units, so notional is `abs(size) * price` without re-applying this multiplier.
   contract_multiplier: i32,

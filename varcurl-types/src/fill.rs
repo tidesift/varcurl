@@ -2,10 +2,9 @@ use derive_more::Display;
 use jiff::Timestamp;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
-use smol_str::SmolStr;
 use vitrina::View;
 
-use crate::{ClientOrderId, Decimal, OrderId, Side, Symbol, TradeId};
+use crate::{ClientOrderId, Decimal, OrderId, Side, Symbol, TradeId, Utf8Bytes};
 
 /// Origin of a confirmed fill returned in [`Fill::trade_type`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Display, View)]
@@ -22,7 +21,7 @@ pub enum TradeType {
   /// Position closed by liquidation (`"liquidation"`).
   Liquidation,
   /// A trade type string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 impl TradeType {
@@ -38,16 +37,13 @@ impl TradeType {
     }
   }
 
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    match src.as_ref() {
-      "trade" => Self::Trade,
-      "settlement" => Self::Settlement,
-      "settlement_market_delisted" => Self::SettlementMarketDelisted,
-      "liquidation" => Self::Liquidation,
-      _ => Self::Other(src.into()),
+  fn from_known_str(s: &str) -> Option<Self> {
+    match s {
+      "trade" => Some(Self::Trade),
+      "settlement" => Some(Self::Settlement),
+      "settlement_market_delisted" => Some(Self::SettlementMarketDelisted),
+      "liquidation" => Some(Self::Liquidation),
+      _ => None,
     }
   }
 }

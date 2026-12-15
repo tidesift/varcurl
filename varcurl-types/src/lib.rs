@@ -49,12 +49,26 @@ pub mod order;
 pub mod stats;
 
 pub use decimal::Decimal;
+pub use packvec::Utf8Bytes;
 pub use primitives::{
   ChildOrderSize, MarginMode, OrderId, PricePrecision, Side, TradeId, TriggerBy,
 };
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub use primitives::{ClientOrderId, Cursor, Page, RequestId, Symbol};
+
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[inline]
+pub(crate) fn utf8_from_string(s: std::string::String) -> Utf8Bytes {
+  #[cfg(target_has_atomic = "ptr")]
+  {
+    Utf8Bytes::from(s)
+  }
+  #[cfg(not(target_has_atomic = "ptr"))]
+  {
+    Utf8Bytes::copy_from_str(s.as_str())
+  }
+}
 
 #[cfg(test)]
 mod tests;
