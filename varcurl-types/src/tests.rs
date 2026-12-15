@@ -3,7 +3,7 @@ mod core_tests {
 
   use crate::{
     ChildOrderSize, Decimal, MarginMode, OrderId, PricePrecision, Side, TradeId, TriggerBy,
-    VERSION, order::TriggerOrderSize, stats::ContractType,
+    Utf8Bytes, VERSION, order::TriggerOrderSize, stats::ContractType,
   };
 
   #[test]
@@ -122,6 +122,28 @@ mod core_tests {
 
     assert!(TriggerOrderSize::from_str("invalid").is_err());
   }
+
+  #[test]
+  fn utf8_bytes_core_conversions_and_vitrina_view() {
+    let empty = Utf8Bytes::new();
+    assert!(empty.is_empty());
+    assert_eq!(empty.as_str(), "");
+
+    let static_dec = Utf8Bytes::from_static("95000.50");
+    assert_eq!(vitrina::Viewable::view(&static_dec), "95000.50");
+    assert_eq!(
+      Decimal::try_from(static_dec).unwrap(),
+      Decimal::from_str("95000.50").unwrap()
+    );
+
+    let buy = Utf8Bytes::from_static("buy");
+    assert_eq!(Side::try_from(buy).unwrap(), Side::Buy);
+    let sell = Utf8Bytes::copy_from_str("sell");
+    assert_eq!(Side::try_from(sell).unwrap(), Side::Sell);
+
+    let opt = Some(Utf8Bytes::from_static("world"));
+    assert_eq!(vitrina::Viewable::view(&opt), Some("world"));
+  }
 }
 
 #[cfg(feature = "serde")]
@@ -130,7 +152,7 @@ mod core_serde_tests {
 
   use crate::{
     ChildOrderSize, Decimal, MarginMode, OrderId, PricePrecision, Side, TradeId, TriggerBy,
-    order::TriggerOrderSize, stats::ContractType,
+    Utf8Bytes, order::TriggerOrderSize, stats::ContractType,
   };
 
   #[test]
@@ -193,6 +215,13 @@ mod core_serde_tests {
     #[cfg(not(feature = "strict-serde"))]
     assert_eq!(res.unwrap(), PricePrecision::new(2, 4, 6));
   }
+
+  #[test]
+  fn utf8_bytes_serde_round_trip_inline() {
+    let s: Utf8Bytes = serde_json::from_str(r#""BTC-PERP""#).unwrap();
+    assert_eq!(s.as_str(), "BTC-PERP");
+    assert_eq!(serde_json::to_string(&s).unwrap(), r#""BTC-PERP""#);
+  }
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -202,7 +231,7 @@ mod heap_tests {
   use jiff::Timestamp;
 
   use crate::{
-    ClientOrderId, Cursor, OrderId, Symbol,
+    ClientOrderId, Cursor, OrderId, Symbol, Utf8Bytes,
     error::{ErrorCode, ParseClientOrderIdError},
     order::{
       CancelOrderTarget, CancelOrdersTarget, CancelReason, HistoryQuery, ListOrdersQuery,
@@ -356,6 +385,37 @@ mod heap_tests {
       assert_eq!(parsed.as_str(), code);
     }
   }
+
+  #[test]
+  fn utf8_bytes_newtypes_and_open_enums() {
+    let sym_static = Symbol::from_static("BTC-PERP");
+    assert_eq!(sym_static.as_str(), "BTC-PERP");
+    assert_eq!(sym_static, Symbol::new(Utf8Bytes::from_static("BTC-PERP")));
+    let owned_sym = Symbol::from(std::string::String::from("ETH-PERP"));
+    assert_eq!(owned_sym, "ETH-PERP");
+    let raw_sym = Utf8Bytes::from(owned_sym);
+    assert_eq!(raw_sym.as_str(), "ETH-PERP");
+
+    let non_static = std::string::String::from("bot:non_static_1");
+    let cid_ref = ClientOrderId::new(non_static.as_str()).unwrap();
+    assert_eq!(cid_ref.as_str(), "bot:non_static_1");
+    let cid_utf8 = ClientOrderId::try_from(Utf8Bytes::from_static("bot:utf8_2")).unwrap();
+    assert_eq!(Utf8Bytes::from(cid_utf8).as_str(), "bot:utf8_2");
+
+    let known_err = ErrorCode::from(Utf8Bytes::from_static("rate_limited"));
+    assert_eq!(known_err, ErrorCode::RateLimited);
+    let other_err = ErrorCode::from(Utf8Bytes::from_static("future_code"));
+    assert!(other_err.is_other());
+    assert_eq!(other_err.as_str(), "future_code");
+    let owned_other = ErrorCode::from(std::string::String::from(
+      "long_future_error_code_exceeding_thirty_inline_bytes",
+    ));
+    assert!(owned_other.is_other());
+    assert_eq!(
+      owned_other.as_str(),
+      "long_future_error_code_exceeding_thirty_inline_bytes"
+    );
+  }
 }
 
 #[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
@@ -491,6 +551,8 @@ mod wire_fixture_tests {
     assert_eq!(instruments.len(), 2);
     assert!(!instruments.is_empty());
     assert!(instruments.next_cursor().is_none());
+    assert_eq!(instruments.results()[0].underlying(), "BTC");
+    assert_eq!(instruments.results()[0].settlement_asset(), "USDC");
     assert_eq!(instruments.results()[0].status(), Some(&MarketStatus::Open));
     assert_eq!(
       instruments.results()[1].margin_modes(),
@@ -888,6 +950,10 @@ mod wire_fixture_tests {
     )
     .unwrap();
     assert_eq!(rich_err.error_code(), &ErrorCode::ValidationFailed);
+    assert_eq!(
+      rich_err.error_message(),
+      "one or more fields failed validation"
+    );
     assert_eq!(rich_err.retry_after().unwrap().as_millis(), 1500);
     assert_eq!(
       rich_err.error_fields().unwrap()[0].field(),

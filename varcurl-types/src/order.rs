@@ -6,14 +6,12 @@ use derive_more::{Display, From};
 use jiff::Timestamp;
 #[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
 use serde::{Deserialize, Serialize};
-#[cfg(any(feature = "std", feature = "alloc"))]
-use smol_str::SmolStr;
 use vitrina::View;
 
 use crate::{Decimal, error::ParseTriggerOrderSizeError};
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-use crate::{ChildOrderSize, ClientOrderId, Cursor, OrderId, Side, Symbol, TriggerBy};
+use crate::{ChildOrderSize, ClientOrderId, Cursor, OrderId, Side, Symbol, TriggerBy, Utf8Bytes};
 
 /// Size specification for a standalone take-profit or stop-loss order.
 ///
@@ -140,7 +138,7 @@ pub enum OrderType {
   /// Stop-limit order (placed via web app, returned on read endpoints, `"stop_limit"`).
   StopLimit,
   /// An order type string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -158,17 +156,14 @@ impl OrderType {
     }
   }
 
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    match src.as_ref() {
-      "market" => Self::Market,
-      "limit" => Self::Limit,
-      "take_profit" => Self::TakeProfit,
-      "stop_loss" => Self::StopLoss,
-      "stop_limit" => Self::StopLimit,
-      _ => Self::Other(src.into()),
+  fn from_known_str(s: &str) -> Option<Self> {
+    match s {
+      "market" => Some(Self::Market),
+      "limit" => Some(Self::Limit),
+      "take_profit" => Some(Self::TakeProfit),
+      "stop_loss" => Some(Self::StopLoss),
+      "stop_limit" => Some(Self::StopLimit),
+      _ => None,
     }
   }
 }
@@ -197,7 +192,7 @@ pub enum OrderStatus {
   /// Order canceled before execution (`"canceled"`).
   Canceled,
   /// An order status string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -228,18 +223,15 @@ impl OrderStatus {
     matches!(self, Self::Filled | Self::Rejected | Self::Canceled)
   }
 
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    match src.as_ref() {
-      "queued" => Self::Queued,
-      "open" => Self::Open,
-      "untriggered" => Self::Untriggered,
-      "filled" => Self::Filled,
-      "rejected" => Self::Rejected,
-      "canceled" => Self::Canceled,
-      _ => Self::Other(src.into()),
+  fn from_known_str(s: &str) -> Option<Self> {
+    match s {
+      "queued" => Some(Self::Queued),
+      "open" => Some(Self::Open),
+      "untriggered" => Some(Self::Untriggered),
+      "filled" => Some(Self::Filled),
+      "rejected" => Some(Self::Rejected),
+      "canceled" => Some(Self::Canceled),
+      _ => None,
     }
   }
 }
@@ -264,7 +256,7 @@ pub enum AccountLimit {
   /// Resulting market position notional against the margin tier cap (`"leverage_tier_notional"`).
   LeverageTierNotional,
   /// An account limit name not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -281,16 +273,13 @@ impl AccountLimit {
     }
   }
 
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    match src.as_ref() {
-      "gross_notional" => Self::GrossNotional,
-      "net_notional" => Self::NetNotional,
-      "market_notional" => Self::MarketNotional,
-      "leverage_tier_notional" => Self::LeverageTierNotional,
-      _ => Self::Other(src.into()),
+  fn from_known_str(s: &str) -> Option<Self> {
+    match s {
+      "gross_notional" => Some(Self::GrossNotional),
+      "net_notional" => Some(Self::NetNotional),
+      "market_notional" => Some(Self::MarketNotional),
+      "leverage_tier_notional" => Some(Self::LeverageTierNotional),
+      _ => None,
     }
   }
 }
@@ -335,7 +324,7 @@ pub enum RejectReason {
   /// Internal server error during execution (`"internal_error"`).
   InternalError,
   /// A rejection reason string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -379,13 +368,6 @@ impl RejectReason {
       _ => None,
     }
   }
-
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    Self::from_known_str(src.as_ref()).unwrap_or_else(|| Self::Other(src.into()))
-  }
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -416,7 +398,7 @@ pub enum CancelReason {
   /// System canceled the order (`"system_canceled"`).
   SystemCanceled,
   /// A cancellation reason string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -450,13 +432,6 @@ impl CancelReason {
       _ => None,
     }
   }
-
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    Self::from_known_str(src.as_ref()).unwrap_or_else(|| Self::Other(src.into()))
-  }
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -477,7 +452,7 @@ pub enum OrderReason {
   /// Cancellation reason (`status == "canceled"`).
   Cancel(CancelReason),
   /// A reason string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -492,16 +467,11 @@ impl OrderReason {
     }
   }
 
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    if let Some(reject) = RejectReason::from_known_str(src.as_ref()) {
-      Self::Reject(reject)
-    } else if let Some(cancel) = CancelReason::from_known_str(src.as_ref()) {
-      Self::Cancel(cancel)
+  fn from_known_str(s: &str) -> Option<Self> {
+    if let Some(reject) = RejectReason::from_known_str(s) {
+      Some(Self::Reject(reject))
     } else {
-      Self::Other(src.into())
+      CancelReason::from_known_str(s).map(Self::Cancel)
     }
   }
 }

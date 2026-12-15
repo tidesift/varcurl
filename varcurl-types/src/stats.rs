@@ -2,14 +2,12 @@
 use jiff::Timestamp;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
-#[cfg(any(feature = "std", feature = "alloc"))]
-use smol_str::SmolStr;
 use vitrina::View;
 
 use crate::error::ParseContractTypeError;
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-use crate::{Decimal, Symbol};
+use crate::{Decimal, Symbol, Utf8Bytes};
 
 /// Contract category reported in `GET /metadata/v2/stats` listings (`"perpetual"` or `"swap"`).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, View)]
@@ -230,7 +228,7 @@ pub struct MarketListing {
     feature = "serde",
     serde(default, skip_serializing_if = "Option::is_none")
   )]
-  name: Option<SmolStr>,
+  name: Option<Utf8Bytes>,
   /// Current mark price in USDC.
   mark_price: Decimal,
   /// 24-hour trading volume in USDC.

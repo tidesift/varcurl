@@ -6,12 +6,10 @@ use derive_more::Display;
 use jiff::Timestamp;
 #[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
 use serde::{Deserialize, Serialize};
-#[cfg(any(feature = "std", feature = "alloc"))]
-use smol_str::SmolStr;
 use vitrina::View;
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-use crate::{RequestId, order::Order};
+use crate::{RequestId, Utf8Bytes, order::Order};
 
 /// Error returned when parsing a [`Decimal`](crate::Decimal) fails.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -194,7 +192,7 @@ pub enum ErrorCode {
   /// Unexpected server error (`"internal_error"`, HTTP 500).
   InternalError,
   /// An error code string not yet explicitly modeled by this crate.
-  Other(SmolStr),
+  Other(Utf8Bytes),
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -259,64 +257,61 @@ impl ErrorCode {
     }
   }
 
-  fn from_str_inner<S>(src: S) -> Self
-  where
-    S: AsRef<str> + Into<SmolStr>,
-  {
-    match src.as_ref() {
-      "not_found" => Self::NotFound,
-      "method_not_allowed" => Self::MethodNotAllowed,
-      "request_timeout" => Self::RequestTimeout,
-      "outcome_unknown" => Self::OutcomeUnknown,
-      "invalid_query" => Self::InvalidQuery,
-      "invalid_path" => Self::InvalidPath,
-      "invalid_body" => Self::InvalidBody,
-      "validation_failed" => Self::ValidationFailed,
-      "invalid_cursor" => Self::InvalidCursor,
-      "body_too_large" => Self::BodyTooLarge,
-      "unknown_symbol" => Self::UnknownSymbol,
-      "missing_credentials" => Self::MissingCredentials,
-      "malformed_credentials" => Self::MalformedCredentials,
-      "timestamp_out_of_window" => Self::TimestampOutOfWindow,
-      "unknown_key" => Self::UnknownKey,
-      "invalid_signature" => Self::InvalidSignature,
-      "key_revoked" => Self::KeyRevoked,
-      "key_expired" => Self::KeyExpired,
-      "insufficient_scope" => Self::InsufficientScope,
-      "replayed_request" => Self::ReplayedRequest,
-      "ip_not_allowed" => Self::IpNotAllowed,
-      "rate_limited" => Self::RateLimited,
-      "overloaded" => Self::Overloaded,
-      "account_not_found" => Self::AccountNotFound,
-      "account_pending" => Self::AccountPending,
-      "invalid_price_increment" => Self::InvalidPriceIncrement,
-      "market_not_trading" => Self::MarketNotTrading,
-      "market_status_unavailable" => Self::MarketStatusUnavailable,
-      "instrument_not_permitted" => Self::InstrumentNotPermitted,
-      "instrument_not_supported" => Self::InstrumentNotSupported,
-      "reduce_only_required" => Self::ReduceOnlyRequired,
-      "no_position_to_reduce" => Self::NoPositionToReduce,
-      "reduce_only_wrong_side" => Self::ReduceOnlyWrongSide,
-      "reduce_only_exceeds_position" => Self::ReduceOnlyExceedsPosition,
-      "invalid_trigger_price" => Self::InvalidTriggerPrice,
-      "conflicting_order" => Self::ConflictingOrder,
-      "too_many_orders" => Self::TooManyOrders,
-      "too_many_resting_orders" => Self::TooManyRestingOrders,
-      "below_min_notional" => Self::BelowMinNotional,
-      "above_max_notional" => Self::AboveMaxNotional,
-      "invalid_size_increment" => Self::InvalidSizeIncrement,
-      "market_limit_exceeded" => Self::MarketLimitExceeded,
-      "risk_check_unavailable" => Self::RiskCheckUnavailable,
-      "size_exceeds_liquidity" => Self::SizeExceedsLiquidity,
-      "quote_unavailable" => Self::QuoteUnavailable,
-      "duplicate_client_order_id" => Self::DuplicateClientOrderId,
-      "order_not_found" => Self::OrderNotFound,
-      "order_filled" => Self::OrderFilled,
-      "order_rejected" => Self::OrderRejected,
-      "order_queued" => Self::OrderQueued,
-      "service_unavailable" => Self::ServiceUnavailable,
-      "internal_error" => Self::InternalError,
-      _ => Self::Other(src.into()),
+  fn from_known_str(s: &str) -> Option<Self> {
+    match s {
+      "not_found" => Some(Self::NotFound),
+      "method_not_allowed" => Some(Self::MethodNotAllowed),
+      "request_timeout" => Some(Self::RequestTimeout),
+      "outcome_unknown" => Some(Self::OutcomeUnknown),
+      "invalid_query" => Some(Self::InvalidQuery),
+      "invalid_path" => Some(Self::InvalidPath),
+      "invalid_body" => Some(Self::InvalidBody),
+      "validation_failed" => Some(Self::ValidationFailed),
+      "invalid_cursor" => Some(Self::InvalidCursor),
+      "body_too_large" => Some(Self::BodyTooLarge),
+      "unknown_symbol" => Some(Self::UnknownSymbol),
+      "missing_credentials" => Some(Self::MissingCredentials),
+      "malformed_credentials" => Some(Self::MalformedCredentials),
+      "timestamp_out_of_window" => Some(Self::TimestampOutOfWindow),
+      "unknown_key" => Some(Self::UnknownKey),
+      "invalid_signature" => Some(Self::InvalidSignature),
+      "key_revoked" => Some(Self::KeyRevoked),
+      "key_expired" => Some(Self::KeyExpired),
+      "insufficient_scope" => Some(Self::InsufficientScope),
+      "replayed_request" => Some(Self::ReplayedRequest),
+      "ip_not_allowed" => Some(Self::IpNotAllowed),
+      "rate_limited" => Some(Self::RateLimited),
+      "overloaded" => Some(Self::Overloaded),
+      "account_not_found" => Some(Self::AccountNotFound),
+      "account_pending" => Some(Self::AccountPending),
+      "invalid_price_increment" => Some(Self::InvalidPriceIncrement),
+      "market_not_trading" => Some(Self::MarketNotTrading),
+      "market_status_unavailable" => Some(Self::MarketStatusUnavailable),
+      "instrument_not_permitted" => Some(Self::InstrumentNotPermitted),
+      "instrument_not_supported" => Some(Self::InstrumentNotSupported),
+      "reduce_only_required" => Some(Self::ReduceOnlyRequired),
+      "no_position_to_reduce" => Some(Self::NoPositionToReduce),
+      "reduce_only_wrong_side" => Some(Self::ReduceOnlyWrongSide),
+      "reduce_only_exceeds_position" => Some(Self::ReduceOnlyExceedsPosition),
+      "invalid_trigger_price" => Some(Self::InvalidTriggerPrice),
+      "conflicting_order" => Some(Self::ConflictingOrder),
+      "too_many_orders" => Some(Self::TooManyOrders),
+      "too_many_resting_orders" => Some(Self::TooManyRestingOrders),
+      "below_min_notional" => Some(Self::BelowMinNotional),
+      "above_max_notional" => Some(Self::AboveMaxNotional),
+      "invalid_size_increment" => Some(Self::InvalidSizeIncrement),
+      "market_limit_exceeded" => Some(Self::MarketLimitExceeded),
+      "risk_check_unavailable" => Some(Self::RiskCheckUnavailable),
+      "size_exceeds_liquidity" => Some(Self::SizeExceedsLiquidity),
+      "quote_unavailable" => Some(Self::QuoteUnavailable),
+      "duplicate_client_order_id" => Some(Self::DuplicateClientOrderId),
+      "order_not_found" => Some(Self::OrderNotFound),
+      "order_filled" => Some(Self::OrderFilled),
+      "order_rejected" => Some(Self::OrderRejected),
+      "order_queued" => Some(Self::OrderQueued),
+      "service_unavailable" => Some(Self::ServiceUnavailable),
+      "internal_error" => Some(Self::InternalError),
+      _ => None,
     }
   }
 }
@@ -333,9 +328,9 @@ open_str_enum_impls!(ErrorCode, "an API error code");
 #[cfg_attr(feature = "strict-serde", serde(deny_unknown_fields))]
 pub struct InvalidField {
   /// Dotted path of the invalid request field.
-  field: SmolStr,
+  field: Utf8Bytes,
   /// Machine-readable validation error code for [`field`](Self::field).
-  code: SmolStr,
+  code: Utf8Bytes,
 }
 
 /// Standard JSON error envelope returned by Variational Omni `/v1` endpoints.
@@ -351,7 +346,7 @@ pub struct ErrorBody {
   error_code: ErrorCode,
   /// Human-readable error explanation (subject to change across server releases).
   #[view(get(const = false))]
-  error_message: SmolStr,
+  error_message: Utf8Bytes,
   /// Request correlation identifier matching `x-request-id`, if present.
   #[cfg_attr(
     feature = "serde",

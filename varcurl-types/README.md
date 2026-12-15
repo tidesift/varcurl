@@ -28,9 +28,10 @@ contains no sockets, HTTP client, async runtime, or signing dependencies.
 
 ### Module layout
 
-- Root primitives: `Decimal` (lossless string-serialized base-10 decimal), `OrderId`, `TradeId`,
-  `Side`, `TriggerBy`, `MarginMode`, `ChildOrderSize`, `PricePrecision`, and (with `std` or
-  `alloc`) `Symbol`, `ClientOrderId`, `Cursor`, `RequestId`, and `Page`.
+- Root primitives: `Decimal` (lossless string-serialized base-10 decimal), `Utf8Bytes`
+  (re-exported from `packvec`), `OrderId`, `TradeId`, `Side`, `TriggerBy`, `MarginMode`,
+  `ChildOrderSize`, `PricePrecision`, and (with `std` or `alloc`) `Symbol`, `ClientOrderId`,
+  `Cursor`, `RequestId`, and `Page`.
 - `market`: API availability (`Status`, `ApiStatus`), listed markets (`Instrument`,
   `MarketStatus`), and latest prices (`Ticker`).
 - `account`: account equity and margin summaries (`Account`, `CrossSummary`, `IsolatedSummary`)

@@ -3,8 +3,6 @@ use core::{fmt, str::FromStr};
 use derive_more::{From, Into};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
-#[cfg(any(feature = "std", feature = "alloc"))]
-use smol_str::SmolStr;
 use uuid::Uuid;
 use vitrina::View;
 
@@ -17,7 +15,7 @@ use crate::{
 };
 
 #[cfg(any(feature = "std", feature = "alloc"))]
-use crate::error::ParseClientOrderIdError;
+use crate::{Utf8Bytes, error::ParseClientOrderIdError};
 
 macro_rules! uuid_id {
   ($name:ident, $description:literal) => {
@@ -307,7 +305,7 @@ pub struct ClientOrderId(
     attrs(inline),
     doc = "Returns the underlying string slice.",
   ))]
-  SmolStr,
+  Utf8Bytes,
 );
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -321,9 +319,10 @@ impl ClientOrderId {
   ///
   /// Returns [`ParseClientOrderIdError`] if `value` is empty, longer than 36 bytes, or contains
   /// any byte outside `[A-Za-z0-9_:-]`.
-  pub fn new(value: impl AsRef<str> + Into<SmolStr>) -> Result<Self, ParseClientOrderIdError> {
-    Self::validate(value.as_ref())?;
-    Ok(Self(value.into()))
+  pub fn new(value: impl AsRef<str>) -> Result<Self, ParseClientOrderIdError> {
+    let s = value.as_ref();
+    Self::validate(s)?;
+    Ok(Self(Utf8Bytes::copy_from_str(s)))
   }
 
   fn validate(s: &str) -> Result<(), ParseClientOrderIdError> {
@@ -393,12 +392,13 @@ impl TryFrom<&str> for ClientOrderId {
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-impl TryFrom<SmolStr> for ClientOrderId {
+impl TryFrom<Utf8Bytes> for ClientOrderId {
   type Error = ParseClientOrderIdError;
 
   #[inline]
-  fn try_from(s: SmolStr) -> Result<Self, Self::Error> {
-    Self::new(s)
+  fn try_from(s: Utf8Bytes) -> Result<Self, ParseClientOrderIdError> {
+    Self::validate(s.as_str())?;
+    Ok(Self(s))
   }
 }
 
@@ -408,8 +408,9 @@ impl TryFrom<std::string::String> for ClientOrderId {
   type Error = ParseClientOrderIdError;
 
   #[inline]
-  fn try_from(s: std::string::String) -> Result<Self, Self::Error> {
-    Self::new(s)
+  fn try_from(s: std::string::String) -> Result<Self, ParseClientOrderIdError> {
+    Self::validate(s.as_str())?;
+    Ok(Self(crate::utf8_from_string(s)))
   }
 }
 
@@ -418,7 +419,7 @@ impl TryFrom<std::string::String> for ClientOrderId {
 impl PartialEq<str> for ClientOrderId {
   #[inline]
   fn eq(&self, other: &str) -> bool {
-    self.0 == other
+    self.0.as_str() == other
   }
 }
 
@@ -427,7 +428,7 @@ impl PartialEq<str> for ClientOrderId {
 impl PartialEq<&str> for ClientOrderId {
   #[inline]
   fn eq(&self, other: &&str) -> bool {
-    self.0 == *other
+    self.0.as_str() == *other
   }
 }
 
@@ -473,7 +474,7 @@ const _: () = {
         where
           E: Error,
         {
-          ClientOrderId::new(value).map_err(Error::custom)
+          ClientOrderId::try_from(value).map_err(Error::custom)
         }
       }
 
