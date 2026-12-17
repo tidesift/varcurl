@@ -1,12 +1,10 @@
 //! Deterministic clock-offset tracking for Variational Omni's asymmetric timestamp window and
-//! late-indexed fill polling overlap.
+//! late-indexed fill polling overlap, backed by `tidecurl_utils::ClockOffsetTracker`.
 //!
 //! Variational Omni validates `x-request-timestamp-ms` against an asymmetric clock-skew window:
 //! `server_time_ms - 5_000 <= timestamp_ms <= server_time_ms + 1_000`. When a request is rejected
 //! with `timestamp_out_of_window`, `ErrorBody::server_time_ms` reports the server's reference
 //! clock so callers can adjust [`ClockOffsetTracker`] and re-sign.
-
-use vitrina::View;
 
 /// Maximum milliseconds a client request timestamp may lag behind Variational's server clock
 /// (`5_000` ms).
@@ -25,30 +23,38 @@ pub const DEFAULT_FILL_POLL_OVERLAP_MS: i64 = 10_000;
 
 /// Pure deterministic tracker for the signed offset between Variational's server clock and a
 /// caller-supplied local clock (`offset_ms = server_time_ms - local_time_ms`).
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default, View)]
-#[view(view = copy, get(const, attrs(inline)))]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default)]
 pub struct ClockOffsetTracker {
-  /// Current estimated signed offset in milliseconds (`server - local`).
-  offset_ms: i64,
+  inner: tidecurl_utils::ClockOffsetTracker,
 }
 
 impl ClockOffsetTracker {
   /// Creates a [`ClockOffsetTracker`] initialized with zero clock skew.
   #[inline]
   pub const fn new() -> Self {
-    Self { offset_ms: 0 }
+    Self {
+      inner: tidecurl_utils::ClockOffsetTracker::new(),
+    }
   }
 
   /// Creates a [`ClockOffsetTracker`] seeded with an explicit signed offset in milliseconds.
   #[inline]
   pub const fn with_offset_ms(offset_ms: i64) -> Self {
-    Self { offset_ms }
+    Self {
+      inner: tidecurl_utils::ClockOffsetTracker::with_offset_ms(offset_ms),
+    }
+  }
+
+  /// Returns the current estimated signed offset in milliseconds (`server - local`).
+  #[inline]
+  pub const fn offset_ms(self) -> i64 {
+    self.inner.offset_ms()
   }
 
   /// Applies the current offset to a caller-supplied local timestamp in Unix milliseconds.
   #[inline]
   pub const fn adjusted_timestamp_ms(self, local_now_ms: i64) -> i64 {
-    local_now_ms.saturating_add(self.offset_ms)
+    self.inner.adjusted_timestamp_ms(local_now_ms)
   }
 
   /// Updates the tracked offset from a server reference timestamp (such as
@@ -60,15 +66,15 @@ impl ClockOffsetTracker {
     local_now_ms: i64,
     server_time_ms: i64,
   ) -> i64 {
-    let offset = server_time_ms.saturating_sub(local_now_ms);
-    self.offset_ms = offset;
-    offset
+    self
+      .inner
+      .adjust_from_server_time_ms(local_now_ms, server_time_ms)
   }
 
   /// Resets the tracked offset back to zero.
   #[inline]
   pub const fn reset(&mut self) {
-    self.offset_ms = 0;
+    self.inner.reset();
   }
 
   /// Returns `true` if `timestamp_ms` falls within Variational Omni's accepted asymmetric clock
@@ -76,9 +82,12 @@ impl ClockOffsetTracker {
   /// `server_time_ms - 5_000 <= timestamp_ms <= server_time_ms + 1_000`.
   #[inline]
   pub const fn is_within_window(timestamp_ms: i64, server_time_ms: i64) -> bool {
-    let ts = timestamp_ms as i128;
-    let srv = server_time_ms as i128;
-    ts >= srv - (MAX_CLOCK_BEHIND_MS as i128) && ts <= srv + (MAX_CLOCK_AHEAD_MS as i128)
+    tidecurl_utils::ClockOffsetTracker::is_within_window(
+      timestamp_ms,
+      server_time_ms,
+      MAX_CLOCK_BEHIND_MS,
+      MAX_CLOCK_AHEAD_MS,
+    )
   }
 
   /// Computes the recommended `start` timestamp in Unix milliseconds for incremental fill polling

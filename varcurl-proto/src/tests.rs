@@ -60,6 +60,8 @@ fn clock_offset_tracker_asymmetric_window_and_sync() {
   );
   tracker.reset();
   assert_eq!(tracker.offset_ms(), 0);
+  let seeded = ClockOffsetTracker::with_offset_ms(-250);
+  assert_eq!(seeded.offset_ms(), -250);
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -68,8 +70,8 @@ mod alloc_tests {
   use std::format;
 
   use crate::{
-    BodySha256Hex, EMPTY_BODY_SHA256_HEX, EndpointHost, EndpointOptions, Endpoints, Environment,
-    HttpMethod, InvalidEndpointUrlReason, InvalidHexCredentialError, PublicKeyHex, RateLimitBudget,
+    BodySha256Hex, EMPTY_BODY_SHA256_HEX, EndpointHost, EndpointOptions, EndpointUrlError,
+    Endpoints, Environment, HttpMethod, InvalidHexCredentialError, PublicKeyHex, RateLimitBudget,
     RateLimitConfig, RateLimitHeaders, RequestSigner, SignRequestContext, SignatureHex,
     SignedHeaders, SigningError, build_canonical_signing_message,
     build_canonical_signing_message_raw,
@@ -144,6 +146,12 @@ mod alloc_tests {
     let key = PublicKeyHex::from_raw_bytes(&[0xAB; 32]);
     assert_eq!(key.as_str().len(), PublicKeyHex::HEX_LEN);
     assert!(key.as_str().starts_with("0xabab"));
+    let raw_sig = SignatureHex::from_raw_bytes(&[0xCD; 64]);
+    assert_eq!(raw_sig.as_str().len(), SignatureHex::HEX_LEN);
+    assert!(raw_sig.as_str().starts_with("0xcdcd"));
+    let raw_digest = BodySha256Hex::from_digest_bytes(&[0x0F; 32]);
+    assert_eq!(raw_digest.as_str().len(), BodySha256Hex::HEX_LEN);
+    assert!(raw_digest.as_str().starts_with("0f0f"));
 
     let sig =
       SignatureHex::parse(&VECTOR_SIG_TESTNET.to_ascii_uppercase().replace("0X", "0x")).unwrap();
@@ -210,6 +218,24 @@ mod alloc_tests {
       .resolve()
       .unwrap();
     assert_eq!(custom.rest_base_url(), "http://127.0.0.1:8080");
+    assert_eq!(custom.legacy_stats_base_url(), "https://stats.example.com");
+    assert_eq!(custom.rest_endpoint().as_str(), "http://127.0.0.1:8080");
+    assert_eq!(
+      custom.legacy_stats_endpoint().as_str(),
+      "https://stats.example.com"
+    );
+    assert_eq!(
+      custom.base_url_for(EndpointHost::OmniApi),
+      "http://127.0.0.1:8080"
+    );
+    assert_eq!(
+      EndpointOptions::default().resolve().unwrap(),
+      Endpoints::mainnet()
+    );
+    assert_eq!(
+      Endpoints::testnet().rest_base_url(),
+      "https://api.omni.testnet.variational.io"
+    );
     assert_eq!(
       custom
         .resolve_url(EndpointHost::OmniApi, "/v1/orders")
@@ -221,16 +247,13 @@ mod alloc_tests {
       .with_rest_base_url("ftp://bad.host")
       .resolve()
       .unwrap_err();
-    assert_eq!(bad.reason(), InvalidEndpointUrlReason::InvalidScheme);
+    assert_eq!(bad.reason(), EndpointUrlError::UnsupportedScheme);
 
     let bad_query = EndpointOptions::default()
       .with_legacy_stats_base_url("https://example.com?foo=bar")
       .resolve()
       .unwrap_err();
-    assert_eq!(
-      bad_query.reason(),
-      InvalidEndpointUrlReason::ContainsQueryOrFragment
-    );
+    assert_eq!(bad_query.reason(), EndpointUrlError::QueryNotAllowed);
   }
 
   #[test]
@@ -249,19 +272,23 @@ mod alloc_tests {
     assert_eq!(parsed.request_id().unwrap().as_str(), "req-abc-123");
 
     let mut budget = RateLimitBudget::new(RateLimitConfig::new(10, 60_000));
+    assert_eq!(budget.config(), RateLimitConfig::new(10, 60_000));
     assert_eq!(budget.remaining(1_000), 10);
+    assert!(budget.can_acquire(1_000, 6));
     budget.try_acquire(1_000, 6).unwrap();
+    assert_eq!(budget.used(1_000), 6);
     budget.try_acquire(2_000, 4).unwrap();
     assert_eq!(budget.remaining(2_000), 0);
     let wait = budget.try_acquire(2_000, 1).unwrap_err();
     assert_eq!(wait, Duration::from_millis(59_000));
 
     // After the first entry expires at t = 61_000 ms, 6 weight becomes free again.
+    budget.prune(61_000);
     assert_eq!(budget.remaining(61_000), 6);
     budget.try_acquire(61_000, 5).unwrap();
 
     // Sync from authoritative server headers including retry-after cooldown.
-    let mut synced = RateLimitBudget::early_access();
+    let mut synced = RateLimitBudget::default();
     synced.sync_from_headers(1_790_000_000_000, &parsed);
     assert_eq!(synced.remaining(1_790_000_000_000), 0);
     assert_eq!(
@@ -289,7 +316,7 @@ mod serde_tests {
 
   use crate::{
     AuthScope, DecodeError, DefaultJsonCodec, EncodeError, EndpointHost, HttpMethod,
-    HttpOperation as _, MAX_ORDER_BODY_BYTES,
+    HttpOperation as _, JsonError, MAX_ORDER_BODY_BYTES,
     http::{
       CancelOrder, CancelOrders, GetAccount, GetInstrument, GetMarketStats, GetOpenApiSpec,
       GetOrder, GetPosition, GetStatus, GetTicker, JsonCodec, ListFills, ListInstruments,
@@ -303,11 +330,11 @@ mod serde_tests {
     fn encode_vec<T: serde::Serialize + ?Sized>(
       &self,
       _value: &T,
-    ) -> Result<std::vec::Vec<u8>, EncodeError> {
+    ) -> Result<std::vec::Vec<u8>, JsonError> {
       Ok(std::vec![b' '; MAX_ORDER_BODY_BYTES + 1])
     }
 
-    fn decode_slice<T: serde::de::DeserializeOwned>(&self, bytes: &[u8]) -> Result<T, DecodeError> {
+    fn decode_slice<T: serde::de::DeserializeOwned>(&self, bytes: &[u8]) -> Result<T, JsonError> {
       DefaultJsonCodec::default().decode_slice(bytes)
     }
   }

@@ -27,6 +27,7 @@
 use core::fmt::{self, Write as _};
 use std::string::String;
 
+use tidecurl_utils::{hex, utf8_from_string};
 use varcurl_types::Utf8Bytes;
 use vitrina::View;
 
@@ -36,20 +37,7 @@ use crate::{
     AuthScope, EMPTY_BODY_SHA256_HEX, Environment, HttpMethod, SIGNING_SCHEME,
     X_REQUEST_TIMESTAMP_MS_HEADER, X_VARIATIONAL_KEY_HEADER, X_VARIATIONAL_SIGNATURE_HEADER,
   },
-  utf8_from_string,
 };
-
-const HEX_LOWER: &[u8; 16] = b"0123456789abcdef";
-
-fn encode_hex_lower(prefix: &str, bytes: &[u8]) -> String {
-  let mut out = String::with_capacity(prefix.len() + bytes.len() * 2);
-  out.push_str(prefix);
-  for &b in bytes {
-    out.push(HEX_LOWER[(b >> 4) as usize] as char);
-    out.push(HEX_LOWER[(b & 0x0F) as usize] as char);
-  }
-  out
-}
 
 fn validate_hex_digits(s: &str, allow_uppercase: bool) -> Result<(), InvalidHexCredentialError> {
   for &b in s.as_bytes() {
@@ -97,7 +85,7 @@ impl PublicKeyHex {
   #[inline]
   pub fn from_raw_bytes(bytes: &[u8; 32]) -> Self {
     Self {
-      value: utf8_from_string(encode_hex_lower("0x", bytes)),
+      value: utf8_from_string(hex::encode_prefixed(bytes)),
     }
   }
 }
@@ -149,7 +137,7 @@ impl SignatureHex {
   #[inline]
   pub fn from_raw_bytes(bytes: &[u8; 64]) -> Self {
     Self {
-      value: utf8_from_string(encode_hex_lower("0x", bytes)),
+      value: utf8_from_string(hex::encode_prefixed(bytes)),
     }
   }
 }
@@ -210,7 +198,7 @@ impl BodySha256Hex {
   #[inline]
   pub fn from_digest_bytes(digest: &[u8; 32]) -> Self {
     Self {
-      value: utf8_from_string(encode_hex_lower("", digest)),
+      value: utf8_from_string(hex::encode(digest)),
     }
   }
 }

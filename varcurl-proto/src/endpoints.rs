@@ -1,56 +1,23 @@
-//! Configurable and validated Variational Omni REST and legacy stats endpoint URLs.
+//! Configurable and validated Variational Omni REST and legacy stats endpoint URLs built on
+//! `tidecurl_utils::ValidatedEndpoint`.
 
 use std::string::String;
 
+pub use tidecurl_utils::ValidatedEndpoint;
 use varcurl_types::Utf8Bytes;
 use vitrina::View;
 
 use crate::{
-  error::{EndpointConfigError, EndpointUrlField, InvalidEndpointUrlReason},
+  error::{EndpointConfigError, EndpointUrlField},
   http::EndpointHost,
   network::{Environment, LEGACY_STATS_BASE_URL},
-  utf8_from_string,
 };
 
 fn validate_http_base_url(
   field: EndpointUrlField,
   raw: &str,
-) -> Result<Utf8Bytes, EndpointConfigError> {
-  let trimmed = raw.trim();
-  if trimmed.is_empty() {
-    return Err(EndpointConfigError::new(
-      field,
-      InvalidEndpointUrlReason::Empty,
-    ));
-  }
-  if trimmed
-    .bytes()
-    .any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
-  {
-    return Err(EndpointConfigError::new(
-      field,
-      InvalidEndpointUrlReason::InvalidCharacters,
-    ));
-  }
-  if trimmed.contains('?') || trimmed.contains('#') {
-    return Err(EndpointConfigError::new(
-      field,
-      InvalidEndpointUrlReason::ContainsQueryOrFragment,
-    ));
-  }
-  let rest = trimmed
-    .strip_prefix("https://")
-    .or_else(|| trimmed.strip_prefix("http://"))
-    .ok_or_else(|| EndpointConfigError::new(field, InvalidEndpointUrlReason::InvalidScheme))?;
-  let host = rest.split('/').next().unwrap_or("");
-  if host.is_empty() || host.starts_with(':') {
-    return Err(EndpointConfigError::new(
-      field,
-      InvalidEndpointUrlReason::MissingHost,
-    ));
-  }
-  let normalized = trimmed.trim_end_matches('/');
-  Ok(Utf8Bytes::copy_from_str(normalized))
+) -> Result<ValidatedEndpoint, EndpointConfigError> {
+  ValidatedEndpoint::parse_http_base(raw).map_err(|reason| EndpointConfigError::new(field, reason))
 }
 
 /// Optional URL overrides used to construct [`Endpoints`].
@@ -87,16 +54,11 @@ impl EndpointOptions {
 }
 
 /// Validated base URLs for Variational Omni REST `/v1` and legacy public stats hosts.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, View)]
-#[view(get(attrs(inline)))]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Endpoints {
-  /// Target Variational Omni deployment environment.
-  #[view(get(const))]
   environment: Environment,
-  /// Normalized REST `/v1` base URL without trailing slash.
-  rest_base_url: Utf8Bytes,
-  /// Normalized legacy stats base URL without trailing slash.
-  legacy_stats_base_url: Utf8Bytes,
+  rest: ValidatedEndpoint,
+  legacy_stats: ValidatedEndpoint,
 }
 
 impl Endpoints {
@@ -117,48 +79,80 @@ impl Endpoints {
   pub fn for_environment(environment: Environment) -> Self {
     Self {
       environment,
-      rest_base_url: Utf8Bytes::from_static(environment.base_url()),
-      legacy_stats_base_url: Utf8Bytes::from_static(LEGACY_STATS_BASE_URL),
+      rest: ValidatedEndpoint::parse_http_base(environment.base_url())
+        .expect("canonical Variational Omni REST URL is valid"),
+      legacy_stats: ValidatedEndpoint::parse_http_base(LEGACY_STATS_BASE_URL)
+        .expect("canonical Variational legacy stats URL is valid"),
     }
   }
 
   /// Validates and constructs [`Endpoints`] from [`EndpointOptions`].
   pub fn from_options(options: &EndpointOptions) -> Result<Self, EndpointConfigError> {
     let env = options.environment();
-    let rest_base_url = match options.rest_base_url() {
+    let rest = match options.rest_base_url() {
       Some(url) => validate_http_base_url(EndpointUrlField::RestBase, url)?,
-      None => Utf8Bytes::from_static(env.base_url()),
+      None => validate_http_base_url(EndpointUrlField::RestBase, env.base_url())?,
     };
-    let legacy_stats_base_url = match options.legacy_stats_base_url() {
+    let legacy_stats = match options.legacy_stats_base_url() {
       Some(url) => validate_http_base_url(EndpointUrlField::LegacyStatsBase, url)?,
-      None => Utf8Bytes::from_static(LEGACY_STATS_BASE_URL),
+      None => validate_http_base_url(EndpointUrlField::LegacyStatsBase, LEGACY_STATS_BASE_URL)?,
     };
     Ok(Self {
       environment: env,
-      rest_base_url,
-      legacy_stats_base_url,
+      rest,
+      legacy_stats,
     })
+  }
+
+  /// Returns the target Variational Omni deployment [`Environment`].
+  #[inline]
+  pub const fn environment(&self) -> Environment {
+    self.environment
+  }
+
+  /// Returns the validated REST `/v1` [`ValidatedEndpoint`].
+  #[inline]
+  pub const fn rest_endpoint(&self) -> &ValidatedEndpoint {
+    &self.rest
+  }
+
+  /// Returns the validated legacy stats [`ValidatedEndpoint`].
+  #[inline]
+  pub const fn legacy_stats_endpoint(&self) -> &ValidatedEndpoint {
+    &self.legacy_stats
+  }
+
+  /// Returns the validated [`ValidatedEndpoint`] for `host`.
+  #[inline]
+  pub const fn endpoint_for(&self, host: EndpointHost) -> &ValidatedEndpoint {
+    match host {
+      EndpointHost::OmniApi => &self.rest,
+      EndpointHost::LegacyStats => &self.legacy_stats,
+    }
+  }
+
+  /// Returns the normalized REST `/v1` base URL without trailing slash.
+  #[inline]
+  pub fn rest_base_url(&self) -> &str {
+    self.rest.as_str()
+  }
+
+  /// Returns the normalized legacy stats base URL without trailing slash.
+  #[inline]
+  pub fn legacy_stats_base_url(&self) -> &str {
+    self.legacy_stats.as_str()
   }
 
   /// Returns the normalized base URL for `host`.
   #[inline]
   pub fn base_url_for(&self, host: EndpointHost) -> &str {
-    match host {
-      EndpointHost::OmniApi => self.rest_base_url.as_str(),
-      EndpointHost::LegacyStats => self.legacy_stats_base_url.as_str(),
-    }
+    self.endpoint_for(host).as_str()
   }
 
   /// Joins the normalized base URL for `host` with a request `path_and_query`.
+  #[inline]
   pub fn resolve_url(&self, host: EndpointHost, path_and_query: &str) -> Utf8Bytes {
-    let base = self.base_url_for(host);
-    let mut out = String::with_capacity(base.len() + path_and_query.len() + 1);
-    out.push_str(base);
-    if !path_and_query.starts_with('/') && !path_and_query.is_empty() {
-      out.push('/');
-    }
-    out.push_str(path_and_query);
-    utf8_from_string(out)
+    self.endpoint_for(host).join_path_and_query(path_and_query)
   }
 }
 
