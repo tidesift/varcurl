@@ -104,7 +104,7 @@ mod alloc_tests {
       1_790_000_000_123,
       HttpMethod::Get,
       "/v1/orders?limit=10&symbol=BTC-PERP",
-      &BodySha256Hex::EMPTY,
+      &BodySha256Hex::empty(),
     );
     assert_eq!(
       msg_test,
@@ -121,7 +121,7 @@ mod alloc_tests {
       1_790_000_000_123,
       HttpMethod::Get,
       "/v1/orders?limit=10&symbol=BTC-PERP",
-      &BodySha256Hex::EMPTY,
+      &BodySha256Hex::empty(),
     );
     assert!(msg_testnet.starts_with("variational-omni-api/v1\ntestnet\n"));
   }

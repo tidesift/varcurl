@@ -20,7 +20,7 @@
 //!
 //! This crate intentionally carries zero cryptographic dependencies. Callers or higher layers
 //! implement [`RequestSigner`] (for example, backed by a local Ed25519 key, HSM, or KMS), compute
-//! `SHA-256(ctx.body())` (or [`BodySha256Hex::EMPTY`] for bodyless requests), format the canonical
+//! `SHA-256(ctx.body())` (or [`BodySha256Hex::empty`] for bodyless requests), format the canonical
 //! message via [`build_canonical_signing_message`], and Ed25519-sign the raw UTF-8 bytes directly
 //! without pre-hashing.
 
@@ -186,11 +186,14 @@ impl BodySha256Hex {
   /// Expected ASCII byte length (`64` lowercase hex characters).
   pub const HEX_LEN: usize = 64;
 
-  /// Precomputed SHA-256 digest of the empty byte slice `b""`, used for `GET` and `DELETE`
-  /// requests.
-  pub const EMPTY: Self = Self {
-    value: Utf8Bytes::from_static(EMPTY_BODY_SHA256_HEX),
-  };
+  /// Returns the precomputed SHA-256 digest of the empty byte slice `b""`, used for `GET` and
+  /// `DELETE` requests.
+  #[inline]
+  pub const fn empty() -> Self {
+    Self {
+      value: Utf8Bytes::from_static(EMPTY_BODY_SHA256_HEX),
+    }
+  }
 
   /// Validates and wraps a 64-character lowercase hexadecimal SHA-256 digest string.
   pub fn parse(s: &str) -> Result<Self, InvalidHexCredentialError> {
@@ -444,7 +447,7 @@ pub fn build_canonical_signing_message_raw(
 
 /// Zero-crypto two-phase request signing boundary for Variational Omni `/v1` requests.
 ///
-/// Implementations supply `SHA-256(ctx.body())` (or [`BodySha256Hex::EMPTY`] when `ctx.body()` is
+/// Implementations supply `SHA-256(ctx.body())` (or [`BodySha256Hex::empty`] when `ctx.body()` is
 /// empty), build the canonical message via [`SignRequestContext::canonical_signing_message`], sign
 /// the raw UTF-8 bytes directly with Ed25519 (no pre-hash), and return [`SignedHeaders`].
 pub trait RequestSigner {
