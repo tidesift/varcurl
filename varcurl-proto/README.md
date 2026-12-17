@@ -11,7 +11,7 @@
 
 **Transport-blind Sans-I/O protocol core for Variational (Omni).**
 
-Endpoint resolution, typed REST `/v1` codecs, sliding-window rate-limit accounting, and pure-Rust Ed25519 request signing — no sockets, no async runtime, no system clock.
+Typed REST `/v1` operations, two-phase Ed25519 signing boundaries, clock-skew tracking, and sliding-window rate-limit budgets — no sockets, no async runtime, no system clock.
 
 </div>
 
@@ -19,9 +19,15 @@ Endpoint resolution, typed REST `/v1` codecs, sliding-window rate-limit accounti
 
 ## What it is
 
-`varcurl-proto` is the transport-blind Sans-I/O protocol core for Variational (Omni)'s API,
-layered directly above [`varcurl-types`]. It owns no sockets, threads, async runtime, or system
-clock.
+`varcurl-proto` is the transport-blind Sans-I/O protocol layer for Variational (Omni). It owns no
+sockets, threads, async runtime, or system clock, allowing callers to drive the exact same REST
+request encoding, canonical signing-message formatting, response decoding, clock-offset tracking,
+and rate-limit accounting across async/sync HTTP clients, WebAssembly, or deterministic offline
+tests.
+
+Cryptographic primitives (`SHA-256` and `Ed25519` signing) are intentionally decoupled behind the
+`RequestSigner` trait boundary so callers can plug in local signers, hardware security modules,
+or remote KMS backends without coupling the protocol core to any cryptographic crate.
 
 ## MSRV
 
@@ -35,13 +41,12 @@ See [LICENSE-APACHE](../LICENSE-APACHE), [LICENSE-MIT](../LICENSE-MIT) for detai
 
 Copyright (c) 2026 TideSift Authors.
 
-[`varcurl-types`]: https://crates.io/crates/varcurl-types
-[github-badge]: https://img.shields.io/badge/github-tidesift%2Fvarcurl-164E63?style=flat-square&logo=github&logoColor=67E8F9&labelColor=09121F
-[crates-badge]: https://img.shields.io/crates/v/varcurl-proto?style=flat-square&logo=rust&logoColor=67E8F9&label=crates.io&labelColor=09121F&color=0891B2
-[docs-badge]: https://img.shields.io/docsrs/varcurl-proto?style=flat-square&logo=docsdotrs&logoColor=67E8F9&label=docs.rs&labelColor=09121F&color=0E7490
-[ci-badge]: https://img.shields.io/github/actions/workflow/status/tidesift/varcurl/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=67E8F9&label=ci&labelColor=09121F
-[codecov-badge]: https://img.shields.io/codecov/c/github/tidesift/varcurl?style=flat-square&logo=codecov&logoColor=22D3EE&label=coverage&labelColor=09121F
-[license-badge]: https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-1E3548?style=flat-square&labelColor=09121F
+[github-badge]: https://img.shields.io/badge/github-tidesift%2Fvarcurl-3B2F63?style=flat-square&logo=github&logoColor=A78BFA&labelColor=13111C
+[crates-badge]: https://img.shields.io/crates/v/varcurl-proto?style=flat-square&logo=rust&logoColor=A78BFA&label=crates.io&labelColor=13111C&color=6D28D9
+[docs-badge]: https://img.shields.io/docsrs/varcurl-proto?style=flat-square&logo=docsdotrs&logoColor=A78BFA&label=docs.rs&labelColor=13111C&color=5B21B6
+[ci-badge]: https://img.shields.io/github/actions/workflow/status/tidesift/varcurl/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=A78BFA&label=ci&labelColor=13111C
+[codecov-badge]: https://img.shields.io/codecov/c/github/tidesift/varcurl?style=flat-square&logo=codecov&logoColor=8B5CF6&label=coverage&labelColor=13111C
+[license-badge]: https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-2A243B?style=flat-square&labelColor=13111C
 
 [github-url]: https://github.com/tidesift/varcurl
 [crates-url]: https://crates.io/crates/varcurl-proto

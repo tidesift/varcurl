@@ -6,19 +6,53 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/varcurl-proto"
-description = "Sans-I/O protocol layer for Variational (Omni) API"
+description = "Transport-blind Sans-I/O protocol layer for Variational (Omni)"
 keywords = ["variational", "omni", "dex", "sans-io", "protocol"]
 categories = ["api-bindings", "network-programming", "no-std"]
 
 [features]
 default = ["std"]
-alloc = ["varcurl-types/alloc"]
-std = ["varcurl-types/std"]
-serde = ["varcurl-types/serde"]
+alloc = [
+  "dep:jiff",
+  "dep:serde_json",
+  "jiff?/alloc",
+  "packvec/alloc",
+  "serde?/alloc",
+  "serde_json?/alloc",
+  "varcurl-types/alloc",
+  "vitrina/alloc",
+]
+std = [
+  "dep:jiff",
+  "dep:serde_json",
+  "jiff?/std",
+  "packvec/std",
+  "serde?/std",
+  "serde_json?/std",
+  "thiserror/std",
+  "varcurl-types/std",
+  "vitrina/std",
+]
+serde = [
+  "dep:serde",
+  "jiff?/serde",
+  "packvec/serde",
+  "varcurl-types/serde",
+]
 strict-serde = ["serde", "varcurl-types/strict-serde"]
 
 [dependencies]
+packvec.workspace = true
+thiserror.workspace = true
 varcurl-types.workspace = true
+vitrina.workspace = true
+
+jiff = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true
