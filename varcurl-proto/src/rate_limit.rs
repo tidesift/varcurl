@@ -1,5 +1,5 @@
 //! Sliding-window weight rate-limit budget and Variational Omni `x-ratelimit-*` response header
-//! parsing.
+//! parsing, backed by `tidecurl_utils::SlidingWindowBudget`.
 //!
 //! Variational Omni enforces a sliding 60-second weight window (early-access default: `60` weight
 //! per minute) and returns `x-ratelimit-limit`, `x-ratelimit-remaining`, `x-ratelimit-reset`,
@@ -7,9 +7,9 @@
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 use core::time::Duration;
-#[cfg(any(feature = "std", feature = "alloc"))]
-use std::collections::VecDeque;
 
+#[cfg(any(feature = "std", feature = "alloc"))]
+use tidecurl_utils::{SlidingWindowBudget, SlidingWindowConfig, parse_retry_after_secs};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use varcurl_types::RequestId;
 use vitrina::View;
@@ -94,7 +94,7 @@ impl RateLimitHeaders {
       } else if key.eq_ignore_ascii_case(X_RATELIMIT_RESET_HEADER) {
         out.reset_epoch_secs = val.parse::<u64>().ok();
       } else if key.eq_ignore_ascii_case(RETRY_AFTER_HEADER) {
-        out.retry_after_secs = val.parse::<u64>().ok();
+        out.retry_after_secs = parse_retry_after_secs(val).map(|d| d.as_secs());
       } else if key.eq_ignore_ascii_case(X_REQUEST_ID_HEADER) && !val.is_empty() {
         out.request_id = Some(RequestId::from(val));
       }
@@ -120,10 +120,7 @@ impl RateLimitHeaders {
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateLimitBudget {
-  config: RateLimitConfig,
-  entries: VecDeque<(u64, u32)>,
-  used_weight: u32,
-  blocked_until_ms: Option<u64>,
+  inner: SlidingWindowBudget,
 }
 
 #[cfg(any(feature = "std", feature = "alloc"))]
@@ -132,10 +129,10 @@ impl RateLimitBudget {
   #[inline]
   pub const fn new(config: RateLimitConfig) -> Self {
     Self {
-      config,
-      entries: VecDeque::new(),
-      used_weight: 0,
-      blocked_until_ms: None,
+      inner: SlidingWindowBudget::new(SlidingWindowConfig::new(
+        config.max_weight(),
+        config.window_ms(),
+      )),
     }
   }
 
@@ -148,138 +145,63 @@ impl RateLimitBudget {
   /// Returns the active [`RateLimitConfig`].
   #[inline]
   pub const fn config(&self) -> RateLimitConfig {
-    self.config
+    let cfg = self.inner.config();
+    RateLimitConfig::new(cfg.max_weight(), cfg.window_ms())
   }
 
   /// Evicts expired entries and expired `retry-after` cooldowns relative to `now_ms`.
+  #[inline]
   pub fn prune(&mut self, now_ms: u64) {
-    let window = self.config.window_ms();
-    while let Some(&(ts, weight)) = self.entries.front() {
-      if now_ms.saturating_sub(ts) >= window {
-        self.entries.pop_front();
-        self.used_weight = self.used_weight.saturating_sub(weight);
-      } else {
-        break;
-      }
-    }
-    if let Some(until) = self.blocked_until_ms
-      && now_ms >= until
-    {
-      self.blocked_until_ms = None;
-    }
+    self.inner.prune(now_ms);
   }
 
   /// Returns the currently used weight within the sliding window at `now_ms`.
   #[inline]
   pub fn used(&mut self, now_ms: u64) -> u32 {
-    self.prune(now_ms);
-    self.used_weight
+    self.inner.used(now_ms)
   }
 
   /// Returns the remaining available weight at `now_ms`.
   #[inline]
   pub fn remaining(&mut self, now_ms: u64) -> u32 {
-    self.prune(now_ms);
-    if self.blocked_until_ms.is_some() {
-      return 0;
-    }
-    self.config.max_weight().saturating_sub(self.used_weight)
+    self.inner.remaining(now_ms)
   }
 
   /// Returns `true` if a request with `weight` can execute immediately at `now_ms`.
   #[inline]
   pub fn can_acquire(&mut self, now_ms: u64, weight: u32) -> bool {
-    self.retry_after(now_ms, weight).is_none()
+    self.inner.can_acquire(now_ms, weight)
   }
 
   /// Returns `None` if `weight` is immediately available at `now_ms`, or `Some(wait)` indicating
   /// how long to wait before enough weight becomes available.
+  #[inline]
   pub fn retry_after(&mut self, now_ms: u64, weight: u32) -> Option<Duration> {
-    self.prune(now_ms);
-    let mut required_wait_ms = 0_u64;
-    if let Some(until) = self.blocked_until_ms
-      && until > now_ms
-    {
-      required_wait_ms = until - now_ms;
-    }
-
-    let max = self.config.max_weight();
-    if weight == 0 {
-      return (required_wait_ms > 0).then(|| Duration::from_millis(required_wait_ms));
-    }
-    if weight > max {
-      let wait = required_wait_ms.max(self.config.window_ms());
-      return Some(Duration::from_millis(wait));
-    }
-    if self.used_weight.saturating_add(weight) <= max {
-      return (required_wait_ms > 0).then(|| Duration::from_millis(required_wait_ms));
-    }
-
-    let deficit = self.used_weight.saturating_add(weight).saturating_sub(max);
-    let mut freed = 0_u32;
-    let window = self.config.window_ms();
-    for &(ts, entry_weight) in &self.entries {
-      freed = freed.saturating_add(entry_weight);
-      if freed >= deficit {
-        let expires_at = ts.saturating_add(window);
-        let wait = expires_at.saturating_sub(now_ms);
-        required_wait_ms = required_wait_ms.max(wait);
-        break;
-      }
-    }
-    Some(Duration::from_millis(required_wait_ms.max(1)))
+    self.inner.retry_after(now_ms, weight)
   }
 
   /// Attempts to acquire `weight` units at `now_ms`, recording the usage on success or returning
   /// the suggested wait [`Duration`] on exhaustion.
+  #[inline]
   pub fn try_acquire(&mut self, now_ms: u64, weight: u32) -> Result<(), Duration> {
-    if let Some(wait) = self.retry_after(now_ms, weight) {
-      return Err(wait);
-    }
-    if weight > 0 {
-      self.entries.push_back((now_ms, weight));
-      self.used_weight = self.used_weight.saturating_add(weight);
-    }
-    Ok(())
+    self.inner.try_acquire(now_ms, weight)
   }
 
   /// Reconciles local budget accounting with authoritative `x-ratelimit-*` and `retry-after`
   /// headers returned by Variational Omni at `now_ms`.
   pub fn sync_from_headers(&mut self, now_ms: u64, headers: &RateLimitHeaders) {
-    self.prune(now_ms);
+    self.inner.prune(now_ms);
     if let Some(limit) = headers.limit() {
-      self.config = RateLimitConfig::new(limit, self.config.window_ms());
+      self.inner.set_max_weight(limit);
     }
     if let Some(retry_secs) = headers.retry_after_secs() {
-      let until = now_ms.saturating_add(retry_secs.saturating_mul(1_000));
-      self.blocked_until_ms = Some(
-        self
-          .blocked_until_ms
-          .map_or(until, |existing| existing.max(until)),
-      );
+      self.inner.block_for_secs(now_ms, retry_secs);
     }
     if let Some(remaining) = headers.remaining() {
-      let max = self.config.max_weight();
-      let server_used = max.saturating_sub(remaining);
-      if server_used > self.used_weight {
-        let delta = server_used - self.used_weight;
-        let synthetic_ts = headers
-          .reset_epoch_secs()
-          .and_then(|reset_secs| {
-            let reset_ms = reset_secs.saturating_mul(1_000);
-            reset_ms.checked_sub(self.config.window_ms())
-          })
-          .unwrap_or(now_ms)
-          .min(now_ms);
-        if let Some(&(front_ts, _)) = self.entries.front()
-          && synthetic_ts < front_ts
-        {
-          self.entries.push_front((synthetic_ts, delta));
-        } else {
-          self.entries.push_back((synthetic_ts, delta));
-        }
-        self.used_weight = self.used_weight.saturating_add(delta);
-      }
+      let reset_ms = headers.reset_epoch_secs().map(|s| s.saturating_mul(1_000));
+      self
+        .inner
+        .reconcile_server_remaining(now_ms, remaining, reset_ms);
     }
   }
 }

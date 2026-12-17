@@ -18,19 +18,6 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Pure Variational (Omni) API data models.
 pub use varcurl_types as types;
 
-#[cfg(any(feature = "std", feature = "alloc"))]
-#[inline]
-pub(crate) fn utf8_from_string(s: std::string::String) -> varcurl_types::Utf8Bytes {
-  #[cfg(target_has_atomic = "ptr")]
-  {
-    varcurl_types::Utf8Bytes::from(s)
-  }
-  #[cfg(not(target_has_atomic = "ptr"))]
-  {
-    varcurl_types::Utf8Bytes::copy_from_str(s.as_str())
-  }
-}
-
 /// Zero-crypto two-phase Ed25519 request signing boundaries and canonical message formatting.
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
@@ -63,7 +50,7 @@ pub use clock::{
 };
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-pub use endpoints::{EndpointOptions, Endpoints};
+pub use endpoints::{EndpointOptions, Endpoints, ValidatedEndpoint};
 #[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
 #[cfg_attr(
   docsrs,
@@ -74,8 +61,8 @@ pub use error::JsonError;
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
 pub use error::{ApiErrorResponse, HttpStatusError};
 pub use error::{
-  BodyTooLargeError, DecodeError, EncodeError, EndpointConfigError, EndpointUrlField,
-  InvalidEndpointUrlReason, InvalidHexCredentialError, InvalidLimitError, InvalidTimeRangeError,
+  BodyTooLargeError, DecodeError, EncodeError, EndpointConfigError, EndpointUrlError,
+  EndpointUrlField, InvalidHexCredentialError, InvalidLimitError, InvalidTimeRangeError,
   SigningError,
 };
 #[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]

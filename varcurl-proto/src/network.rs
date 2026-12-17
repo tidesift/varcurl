@@ -52,7 +52,7 @@ pub const RETRY_AFTER_HEADER: &str = "retry-after";
 pub const CONTENT_TYPE_HEADER: &str = "content-type";
 
 /// JSON media type required on Variational Omni requests with a body (excluded from signing).
-pub const CONTENT_TYPE_JSON: &str = "application/json";
+pub const CONTENT_TYPE_JSON: &str = tidecurl_utils::CONTENT_TYPE_JSON;
 
 /// Target Variational Omni deployment environment.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Default, View)]
@@ -90,25 +90,7 @@ impl Environment {
   }
 }
 
-/// HTTP methods used by Variational Omni REST endpoints.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, View)]
-#[view(
-  view = copy,
-  as_str(attrs(inline), doc = "Returns the uppercase HTTP verb (`\"GET\"`, `\"POST\"`, or `\"DELETE\"`)."),
-  display,
-  is(attrs(inline)),
-)]
-pub enum HttpMethod {
-  /// HTTP `GET`.
-  #[view(str = "GET")]
-  Get,
-  /// HTTP `POST`.
-  #[view(str = "POST")]
-  Post,
-  /// HTTP `DELETE`.
-  #[view(str = "DELETE")]
-  Delete,
-}
+pub use tidecurl_utils::HttpMethod;
 
 /// Required API key authorization scope for an operation.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, View)]

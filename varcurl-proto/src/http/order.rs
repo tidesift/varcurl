@@ -275,7 +275,9 @@ impl HttpOperation for CancelOrders {
   fn encode<C: JsonCodec>(&self, _codec: &C) -> Result<EncodedRequest, EncodeError> {
     let mut qb = QueryBuilder::new();
     match &self.target {
-      CancelOrdersTarget::All => qb.push_bool("all", true),
+      CancelOrdersTarget::All => {
+        qb.push_bool("all", true);
+      }
       CancelOrdersTarget::Symbol(symbol) => {
         let s = validate_non_empty_symbol(symbol)?;
         qb.push_str("symbol", s);

@@ -4,55 +4,22 @@
 use std::boxed::Box;
 
 use thiserror::Error;
+pub use tidecurl_utils::EndpointUrlError;
+#[cfg(any(feature = "std", feature = "alloc"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
+pub use tidecurl_utils::HttpStatusError;
+#[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
+#[cfg_attr(
+  docsrs,
+  doc(cfg(all(feature = "serde", any(feature = "std", feature = "alloc"))))
+)]
+pub use tidecurl_utils::JsonError;
 #[cfg(any(feature = "std", feature = "alloc"))]
 use varcurl_types::{
   Utf8Bytes,
   error::{ErrorBody, ErrorCode},
 };
 use vitrina::View;
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-use crate::utf8_from_string;
-
-/// Opaque JSON serialization or deserialization error wrapper.
-#[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
-#[cfg_attr(
-  docsrs,
-  doc(cfg(all(feature = "serde", any(feature = "std", feature = "alloc"))))
-)]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Error)]
-#[error("{message}")]
-pub struct JsonError {
-  message: Utf8Bytes,
-}
-
-#[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
-impl JsonError {
-  /// Creates a [`JsonError`] from a descriptive message.
-  #[inline]
-  pub fn new(message: impl Into<Utf8Bytes>) -> Self {
-    Self {
-      message: message.into(),
-    }
-  }
-
-  /// Returns the underlying diagnostic message.
-  #[inline]
-  pub fn message(&self) -> &str {
-    self.message.as_str()
-  }
-}
-
-#[cfg(all(feature = "serde", any(feature = "std", feature = "alloc")))]
-impl From<serde_json::Error> for JsonError {
-  #[inline]
-  fn from(err: serde_json::Error) -> Self {
-    use std::string::ToString as _;
-    Self {
-      message: utf8_from_string(err.to_string()),
-    }
-  }
-}
 
 /// Request body exceeded Variational Omni's 64 KiB payload ceiling (`MAX_ORDER_BODY_BYTES`).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Error, View)]
@@ -119,7 +86,7 @@ pub enum EncodeError {
     doc(cfg(all(feature = "serde", any(feature = "std", feature = "alloc"))))
   )]
   #[error("json encode error: {0}")]
-  Json(JsonError),
+  Json(#[from] JsonError),
   /// Serialized request body exceeded Variational Omni's 64 KiB cap.
   #[error("{0}")]
   BodyTooLarge(BodyTooLargeError),
@@ -134,59 +101,6 @@ pub enum EncodeError {
   #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
   #[error("invalid request parameter: {0}")]
   InvalidParameter(Utf8Bytes),
-}
-
-/// Non-2xx HTTP response whose body could not be decoded as a structured Variational `ErrorBody`.
-#[cfg(any(feature = "std", feature = "alloc"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Error, View)]
-#[error("HTTP {status}: {body}")]
-#[view(get(attrs(inline)))]
-pub struct HttpStatusError {
-  /// Raw HTTP status code.
-  #[view(get(const))]
-  status: u16,
-  /// Truncated UTF-8 preview of the raw response body.
-  body: Utf8Bytes,
-}
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-impl HttpStatusError {
-  /// Maximum preview byte length preserved from raw error response bodies (`1024` bytes).
-  pub const MAX_BODY_PREVIEW_BYTES: usize = 1024;
-
-  /// Creates an [`HttpStatusError`] from a status code and raw response body bytes.
-  #[inline]
-  pub fn from_bytes(status: u16, bytes: &[u8]) -> Self {
-    let preview = match core::str::from_utf8(bytes) {
-      Ok(s) => truncate_utf8(s, Self::MAX_BODY_PREVIEW_BYTES),
-      Err(_) => {
-        let len = bytes.len().min(Self::MAX_BODY_PREVIEW_BYTES);
-        let lossy = std::string::String::from_utf8_lossy(&bytes[..len]);
-        return Self {
-          status,
-          body: utf8_from_string(lossy.into_owned()),
-        };
-      }
-    };
-    Self {
-      status,
-      body: Utf8Bytes::copy_from_str(preview),
-    }
-  }
-}
-
-#[cfg(any(feature = "std", feature = "alloc"))]
-#[inline]
-fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
-  if s.len() <= max_bytes {
-    return s;
-  }
-  let mut idx = max_bytes;
-  while idx > 0 && !s.is_char_boundary(idx) {
-    idx -= 1;
-  }
-  &s[..idx]
 }
 
 /// Structured Variational Omni API error envelope paired with its HTTP status code.
@@ -240,7 +154,7 @@ pub enum DecodeError {
     doc(cfg(all(feature = "serde", any(feature = "std", feature = "alloc"))))
   )]
   #[error("json decode error: {0}")]
-  Json(JsonError),
+  Json(#[from] JsonError),
   /// Non-2xx response decoded as a structured Variational Omni [`ErrorBody`].
   #[cfg(any(feature = "std", feature = "alloc"))]
   #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
@@ -250,7 +164,7 @@ pub enum DecodeError {
   #[cfg(any(feature = "std", feature = "alloc"))]
   #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
   #[error("{0}")]
-  HttpStatus(HttpStatusError),
+  HttpStatus(#[from] HttpStatusError),
   /// Response body expected to be UTF-8 text contained invalid UTF-8 bytes.
   #[cfg(any(feature = "std", feature = "alloc"))]
   #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
@@ -359,27 +273,6 @@ pub enum EndpointUrlField {
   LegacyStatsBase,
 }
 
-/// Specific reason an endpoint URL override was rejected.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Error, View)]
-#[view(view = copy, is(attrs(inline)))]
-pub enum InvalidEndpointUrlReason {
-  /// The URL was empty after trimming.
-  #[error("URL must not be empty")]
-  Empty,
-  /// The URL did not begin with `http://` or `https://`.
-  #[error("URL must use `http://` or `https://` scheme")]
-  InvalidScheme,
-  /// The URL contained whitespace or control characters.
-  #[error("URL must not contain whitespace or control characters")]
-  InvalidCharacters,
-  /// The URL contained a query string or fragment (`?` or `#`).
-  #[error("base URL must not contain query or fragment")]
-  ContainsQueryOrFragment,
-  /// The URL had an empty host component after the scheme.
-  #[error("URL must include a non-empty host")]
-  MissingHost,
-}
-
 /// Validation error returned by `Endpoints::from_options`.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Error, View)]
 #[error("invalid {field}: {reason}")]
@@ -388,5 +281,6 @@ pub struct EndpointConfigError {
   /// Which endpoint field failed validation.
   field: EndpointUrlField,
   /// Why the URL was rejected.
-  reason: InvalidEndpointUrlReason,
+  #[source]
+  reason: EndpointUrlError,
 }

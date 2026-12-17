@@ -1,85 +1,20 @@
-//! Pluggable JSON codec seam and Variational Omni REST response decoders.
+//! Pluggable JSON codec seam and Variational Omni REST response decoders built on `tidecurl_utils`.
 
 #[cfg(feature = "serde")]
-use std::vec::Vec;
-
+use serde::de::DeserializeOwned;
 #[cfg(feature = "serde")]
-use serde::{Serialize, de::DeserializeOwned};
+use tidecurl_utils::http::{is_success_status, trim_ascii_whitespace};
+#[cfg(feature = "serde")]
+#[cfg_attr(
+  docsrs,
+  doc(cfg(all(feature = "serde", any(feature = "std", feature = "alloc"))))
+)]
+pub use tidecurl_utils::{DefaultJsonCodec, JsonCodec, SerdeJson};
 #[cfg(feature = "serde")]
 use varcurl_types::{Utf8Bytes, error::ErrorBody};
 
 #[cfg(feature = "serde")]
-use crate::error::{ApiErrorResponse, DecodeError, EncodeError, HttpStatusError, JsonError};
-
-/// Pluggable JSON serialization / deserialization seam used across `varcurl-proto`.
-#[cfg(feature = "serde")]
-#[cfg_attr(
-  docsrs,
-  doc(cfg(all(feature = "serde", any(feature = "std", feature = "alloc"))))
-)]
-pub trait JsonCodec {
-  /// Encodes `value` into compact UTF-8 JSON bytes.
-  fn encode_vec<T: Serialize + ?Sized>(&self, value: &T) -> Result<Vec<u8>, EncodeError>;
-
-  /// Decodes a value of type `T` from UTF-8 JSON bytes.
-  fn decode_slice<T: DeserializeOwned>(&self, bytes: &[u8]) -> Result<T, DecodeError>;
-}
-
-/// Default [`JsonCodec`] backed by `serde_json` (`no_std + alloc` and `std` compatible).
-#[cfg(feature = "serde")]
-#[cfg_attr(
-  docsrs,
-  doc(cfg(all(feature = "serde", any(feature = "std", feature = "alloc"))))
-)]
-#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Hash)]
-pub struct SerdeJson;
-
-#[cfg(feature = "serde")]
-impl JsonCodec for SerdeJson {
-  #[inline]
-  fn encode_vec<T: Serialize + ?Sized>(&self, value: &T) -> Result<Vec<u8>, EncodeError> {
-    serde_json::to_vec(value).map_err(|err| EncodeError::Json(JsonError::from(err)))
-  }
-
-  #[inline]
-  fn decode_slice<T: DeserializeOwned>(&self, bytes: &[u8]) -> Result<T, DecodeError> {
-    serde_json::from_slice(bytes).map_err(|err| DecodeError::Json(JsonError::from(err)))
-  }
-}
-
-/// Crate-wide default [`JsonCodec`] alias.
-#[cfg(feature = "serde")]
-#[cfg_attr(
-  docsrs,
-  doc(cfg(all(feature = "serde", any(feature = "std", feature = "alloc"))))
-)]
-pub type DefaultJsonCodec = SerdeJson;
-
-#[cfg(feature = "serde")]
-#[inline]
-const fn is_success_status(status: u16) -> bool {
-  status >= 200 && status < 300
-}
-
-#[cfg(feature = "serde")]
-#[inline]
-fn trim_ascii_whitespace(mut bytes: &[u8]) -> &[u8] {
-  while let Some((&first, rest)) = bytes.split_first() {
-    if first.is_ascii_whitespace() {
-      bytes = rest;
-    } else {
-      break;
-    }
-  }
-  while let Some((&last, rest)) = bytes.split_last() {
-    if last.is_ascii_whitespace() {
-      bytes = rest;
-    } else {
-      break;
-    }
-  }
-  bytes
-}
+use crate::error::{ApiErrorResponse, DecodeError, HttpStatusError};
 
 #[cfg(feature = "serde")]
 fn decode_non_2xx_error<C: JsonCodec>(codec: &C, status: u16, body: &[u8]) -> DecodeError {
@@ -112,7 +47,7 @@ pub fn decode_omni_response<C: JsonCodec, T: DeserializeOwned>(
   if !is_success_status(status) {
     return Err(decode_non_2xx_error(codec, status, body));
   }
-  codec.decode_slice(body)
+  codec.decode_slice(body).map_err(DecodeError::from)
 }
 
 /// Decodes a raw UTF-8 text response (such as `GET /v1/openapi.json`), preserving structured
