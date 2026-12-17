@@ -315,8 +315,8 @@ mod serde_tests {
   };
 
   use crate::{
-    AuthScope, DecodeError, DefaultJsonCodec, EncodeError, EndpointHost, HttpMethod,
-    HttpOperation as _, JsonError, MAX_ORDER_BODY_BYTES,
+    AuthScope, DecodeError, DefaultJsonCodec, EndpointHost, HttpMethod, HttpOperation as _,
+    JsonError, MAX_ORDER_BODY_BYTES,
     http::{
       CancelOrder, CancelOrders, GetAccount, GetInstrument, GetMarketStats, GetOpenApiSpec,
       GetOrder, GetPosition, GetStatus, GetTicker, JsonCodec, ListFills, ListInstruments,
