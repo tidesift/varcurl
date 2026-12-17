@@ -13,6 +13,7 @@ request, and `release.yml` publishes the released section as the GitHub Release 
 
 - Initialize the three-crate `varcurl` workspace (`varcurl-types`, `varcurl-proto`, `varcurl`) and CI workflows.
 - Implement Layer 0 `varcurl-types` (`no_std` core + independent `alloc` and `std` tiers, `#![forbid(unsafe_code)]`, `serde` and `strict-serde`) covering all Variational Omni OpenAPI 3.1.0 `/v1` schemas (`market`, `account`, `order`, `fill`, `error`, `Page`, `Decimal`, `PricePrecision`) and public `/metadata/v2/stats` models (`stats`), with OpenAPI and live-captured `strict-serde` fixture tests.
+- Implement Layer 1A `varcurl-proto` transport-blind Sans-I/O protocol core (`no_std` core + independent `alloc`/`std` tiers, `#![forbid(unsafe_code)]`, `#![deny(missing_docs)]`): canonical mainnet/testnet/legacy endpoints (`Environment`, `Endpoints`, `EndpointOptions`), zero-crypto two-phase Ed25519 request signing boundaries (`PublicKeyHex`, `SignatureHex`, `BodySha256Hex`, `SignedHeaders`, `SignRequestContext`, `RequestSigner`, exact 7-line canonical message formatting), asymmetric clock-skew tracking (`ClockOffsetTracker`), sliding-window weight rate-limit budget with `x-ratelimit-*` header sync (`RateLimitHeaders`, `RateLimitBudget`), pluggable `JsonCodec` (`SerdeJson`), all 16 Variational Omni `/v1` REST operations (with 64 KiB `POST /v1/orders` ceiling, `202 Accepted` decoding, structured `ErrorBody` diagnostics, and `HistoryQuery` validation) plus unauthenticated `/metadata/v2/stats`, and offline unit tests.
 
 ### Changed
 
