@@ -24,7 +24,7 @@ Sans-I/O workspace architecture:
 
 | Crate | Role |
 |-------|------|
-| [`varcurl`] | Umbrella facade re-exporting `varcurl-types` and `varcurl-proto`, plus future HTTP clients and CLI |
+| [`varcurl`] | Umbrella facade re-exporting `varcurl-types`, `varcurl-proto`, and optional `tidecurl-transport` sync/async HTTP (`ureq` / `reqwest`) clients |
 | [`varcurl-proto`] | Transport-blind Sans-I/O protocol core (endpoint resolution, REST codecs, rate-limit tracking, and Ed25519 request signing) |
 | [`varcurl-types`] | Pure `no_std` wire data models and `serde` / `strict-serde` codecs for Variational Omni's REST `/v1` API and market statistics |
 
