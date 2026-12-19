@@ -823,7 +823,9 @@ mod heap_tests {
     assert_str_eq(raw_back.as_str(), raw_a);
   }
 
-  fn assert_open_str_enum<T>(known: &[(&'static str, T, fn(&T) -> bool)], unknown: &'static str)
+  type OpenEnumCase<T> = (&'static str, T, fn(&T) -> bool);
+
+  fn assert_open_str_enum<T>(known: &[OpenEnumCase<T>], unknown: &'static str)
   where
     T: Clone
       + core::fmt::Debug
@@ -842,7 +844,7 @@ mod heap_tests {
   {
     for (idx, (wire, expected, pred)) in known.iter().enumerate() {
       let from_ref = T::from(*wire);
-      let from_utf8 = T::from(Utf8Bytes::copy_from_str(*wire));
+      let from_utf8 = T::from(Utf8Bytes::copy_from_str(wire));
       let from_string = T::from(std::string::String::from(*wire));
       let from_parsed = wire.parse::<T>().unwrap();
       assert_eq!(&from_ref, expected);
@@ -855,7 +857,7 @@ mod heap_tests {
       {
         assert!(!pred(other_variant));
       }
-      assert_str_eq(expected.as_ref(), *wire);
+      assert_str_eq(expected.as_ref(), wire);
       assert_eq!(std::format!("{expected}"), *wire);
       assert!(!std::format!("{expected:?}").is_empty());
       assert_eq!(hash_of(expected), hash_of(&from_ref));
