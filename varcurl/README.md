@@ -11,7 +11,7 @@
 
 **A Sans-I/O Variational (Omni) API client for Rust.**
 
-Umbrella facade re-exporting `varcurl-types` and `varcurl-proto`, with pluggable HTTP drivers and an optional CLI on the roadmap.
+Umbrella facade re-exporting `varcurl-types`, `varcurl-proto`, and optional `tidecurl-transport` sync/async HTTP (`ureq` / `reqwest`) clients.
 
 </div>
 
@@ -20,7 +20,20 @@ Umbrella facade re-exporting `varcurl-types` and `varcurl-proto`, with pluggable
 ## What it is
 
 `varcurl` is the umbrella facade crate for Variational (Omni)'s API, re-exporting
-[`varcurl-types`] (`types`) and [`varcurl-proto`] (`proto`) under a single dependency.
+[`varcurl-types`] (`types`) and [`varcurl-proto`] (`proto`) under a single dependency, with
+optional Layer 2 synchronous and asynchronous HTTP clients built on `tidecurl-transport`.
+
+## Feature flags
+
+| Feature | Default | Enables |
+|---------|---------|---------|
+| `std` | yes | standard library support |
+| `alloc` | | heap-backed wire models and protocol helpers in `no_std + alloc` environments |
+| `serde` | | `serde` `Serialize` / `Deserialize` codecs and typed HTTP execution |
+| `strict-serde` | | `serde` + rejects unknown fields and unknown enum variants during deserialization |
+| `transport` | | generic `SyncHttpClient` and `AsyncHttpClient` backed by `tidecurl-transport` (requires `std`) |
+| `ureq` | | `transport` + blocking `UreqHttpClient` (`ureq 3`) |
+| `reqwest` | | `transport` + async `ReqwestHttpClient` (`reqwest 0.13`) |
 
 ## MSRV
 

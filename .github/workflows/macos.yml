@@ -60,7 +60,7 @@ jobs:
         run: |
           cargo hack clippy -p varcurl-types --feature-powerset --exclude-features default --tests --keep-going -- -D warnings
           cargo hack clippy -p varcurl-proto --feature-powerset --exclude-features default --tests --keep-going -- -D warnings
-          cargo hack clippy -p varcurl --feature-powerset --exclude-features default --tests --keep-going -- -D warnings
+          cargo hack clippy -p varcurl --feature-powerset --depth 2 --exclude-features default --tests --keep-going -- -D warnings
       - name: cargo clippy --workspace --all-features --all-targets
         run: cargo clippy --workspace --all-features --all-targets -- -D warnings
 

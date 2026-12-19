@@ -13,13 +13,23 @@ categories = ["api-bindings", "network-programming", "no-std"]
 [features]
 default = ["std"]
 alloc = ["varcurl-types/alloc", "varcurl-proto/alloc"]
-std = ["varcurl-types/std", "varcurl-proto/std"]
+std = ["varcurl-types/std", "varcurl-proto/std", "thiserror/std"]
 serde = ["varcurl-types/serde", "varcurl-proto/serde"]
 strict-serde = ["serde", "varcurl-types/strict-serde", "varcurl-proto/strict-serde"]
+transport = ["dep:tidecurl-transport"]
+ureq = ["transport", "tidecurl-transport?/ureq"]
+reqwest = ["transport", "tidecurl-transport?/reqwest"]
 
 [dependencies]
+thiserror.workspace = true
+tidecurl-transport = { workspace = true, optional = true }
 varcurl-proto.workspace = true
 varcurl-types.workspace = true
+vitrina.workspace = true
+
+[dev-dependencies]
+jiff = { workspace = true, features = ["std"] }
+serde.workspace = true
 
 [lints]
 workspace = true
