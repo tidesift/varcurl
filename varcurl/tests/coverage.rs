@@ -726,6 +726,8 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
       202,
       format!(r#"{{"placed":[{ORDER_JSON}]}}"#).as_bytes(),
     )),
+    // 12. execute_signed on authenticated GetStatus
+    Ok(raw_response(200, br#"{"status":"ok"}"#)),
   ]);
 
   let mut client = SyncHttpClient::official(Environment::Mainnet, mock).with_signer(signer);
@@ -814,11 +816,22 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
     1_790_000_000_777
   );
 
+  // 12. execute_signed on authenticated GetStatus signs with client's adjusted clock.
+  assert!(
+    client
+      .execute_signed(&GetStatus, &per_call_signer)
+      .unwrap()
+      .status()
+      .is_ok()
+  );
+  assert_eq!(per_call_recorded.lock().unwrap().len(), 2);
+
   // Oversize body encode error before any signing or I/O.
   let oversize = client
     .execute_signed_with_codec(&place, &OversizeCodec, 1_790_000_000_777, &per_call_signer)
     .unwrap_err();
   assert!(oversize.is_encode());
+  assert!(!oversize.to_string().is_empty());
   assert!(matches!(oversize, HttpClientError::Encode(e) if e.is_body_too_large()));
 
   // Invalid HistoryQuery encode errors (limit 0, limit 501, start > end, empty cursor).

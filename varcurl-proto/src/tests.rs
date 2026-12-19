@@ -64,6 +64,126 @@ fn clock_offset_tracker_asymmetric_window_and_sync() {
   assert_eq!(seeded.offset_ms(), -250);
 }
 
+#[test]
+fn network_enums_clock_and_core_errors_full_coverage() {
+  use crate::{
+    BodyTooLargeError, EncodeError, EndpointConfigError, EndpointUrlError, EndpointUrlField,
+    InvalidHexCredentialError, InvalidLimitError, InvalidTimeRangeError, SigningError,
+  };
+
+  assert_eq!(Environment::default(), Environment::Mainnet);
+  assert!(Environment::Mainnet.is_mainnet());
+  assert!(!Environment::Mainnet.is_testnet());
+  assert!(Environment::Testnet.is_testnet());
+  assert!(!Environment::Testnet.is_mainnet());
+  assert_eq!(std::format!("{}", Environment::Mainnet), "mainnet");
+  assert_eq!(std::format!("{}", Environment::Testnet), "testnet");
+  assert_eq!(
+    Environment::Testnet.legacy_stats_url(),
+    LEGACY_STATS_BASE_URL
+  );
+
+  assert!(AuthScope::Public.is_public());
+  assert!(!AuthScope::Public.is_read());
+  assert!(!AuthScope::Public.is_trade());
+  assert_eq!(AuthScope::Public.as_str(), "public");
+  assert_eq!(std::format!("{}", AuthScope::Public), "public");
+
+  assert!(AuthScope::Read.is_read());
+  assert!(!AuthScope::Read.is_public());
+  assert!(!AuthScope::Read.is_trade());
+  assert_eq!(AuthScope::Read.as_str(), "read");
+  assert_eq!(std::format!("{}", AuthScope::Read), "read");
+
+  assert!(AuthScope::Trade.is_trade());
+  assert!(!AuthScope::Trade.is_public());
+  assert!(!AuthScope::Trade.is_read());
+  assert_eq!(AuthScope::Trade.as_str(), "trade");
+  assert_eq!(std::format!("{}", AuthScope::Trade), "trade");
+
+  assert_eq!(ClockOffsetTracker::default(), ClockOffsetTracker::new());
+  assert_eq!(
+    ClockOffsetTracker::recommended_fill_poll_start_ms(i64::MIN),
+    i64::MIN
+  );
+
+  let cfg = RateLimitConfig::new(120, 30_000);
+  assert_eq!(cfg.max_weight(), 120);
+  assert_eq!(cfg.window_ms(), 30_000);
+
+  let btl = BodyTooLargeError::new(70_000, MAX_ORDER_BODY_BYTES);
+  assert_eq!(btl.actual_bytes(), 70_000);
+  assert_eq!(btl.max_bytes(), MAX_ORDER_BODY_BYTES);
+  assert!(std::format!("{btl}").contains("70000"));
+  let enc_btl = EncodeError::BodyTooLarge(btl);
+  assert!(enc_btl.is_body_too_large());
+  assert!(!enc_btl.is_invalid_limit());
+  assert!(!enc_btl.is_invalid_time_range());
+  assert!(std::format!("{enc_btl}").contains("70000"));
+
+  let lim = InvalidLimitError::new(501, 1, 500);
+  assert_eq!(lim.limit(), 501);
+  assert_eq!(lim.min(), 1);
+  assert_eq!(lim.max(), 500);
+  assert!(std::format!("{lim}").contains("501"));
+  let enc_lim = EncodeError::InvalidLimit(lim);
+  assert!(enc_lim.is_invalid_limit());
+  assert!(std::format!("{enc_lim}").contains("501"));
+
+  let tr = InvalidTimeRangeError::new(2_000, 1_000);
+  assert_eq!(tr.start_ms(), 2_000);
+  assert_eq!(tr.end_ms(), 1_000);
+  assert!(std::format!("{tr}").contains("2000"));
+  let enc_tr = EncodeError::InvalidTimeRange(tr);
+  assert!(enc_tr.is_invalid_time_range());
+  assert!(std::format!("{enc_tr}").contains("2000"));
+
+  assert!(InvalidHexCredentialError::MissingPrefix.is_missing_prefix());
+  assert!(!InvalidHexCredentialError::MissingPrefix.is_invalid_length());
+  assert!(InvalidHexCredentialError::InvalidLength.is_invalid_length());
+  assert!(InvalidHexCredentialError::InvalidHexChar.is_invalid_hex_char());
+  assert!(InvalidHexCredentialError::UppercaseNotAllowed.is_uppercase_not_allowed());
+  for err in [
+    InvalidHexCredentialError::MissingPrefix,
+    InvalidHexCredentialError::InvalidLength,
+    InvalidHexCredentialError::InvalidHexChar,
+    InvalidHexCredentialError::UppercaseNotAllowed,
+  ] {
+    assert!(!std::format!("{err}").is_empty());
+  }
+
+  let sign_cred = SigningError::from(InvalidHexCredentialError::InvalidHexChar);
+  assert!(sign_cred.is_invalid_credential());
+  assert!(!sign_cred.is_negative_timestamp());
+  assert!(!std::format!("{sign_cred}").is_empty());
+
+  let sign_neg = SigningError::NegativeTimestamp;
+  assert!(sign_neg.is_negative_timestamp());
+  assert!(!sign_neg.is_invalid_credential());
+  assert!(!std::format!("{sign_neg}").is_empty());
+
+  assert!(EndpointUrlField::RestBase.is_rest_base());
+  assert!(!EndpointUrlField::RestBase.is_legacy_stats_base());
+  assert!(EndpointUrlField::LegacyStatsBase.is_legacy_stats_base());
+  assert!(!EndpointUrlField::LegacyStatsBase.is_rest_base());
+  assert_eq!(
+    std::format!("{}", EndpointUrlField::RestBase),
+    "rest_base_url"
+  );
+  assert_eq!(
+    std::format!("{}", EndpointUrlField::LegacyStatsBase),
+    "legacy_stats_base_url"
+  );
+
+  let ep_err = EndpointConfigError::new(
+    EndpointUrlField::RestBase,
+    EndpointUrlError::UnsupportedScheme,
+  );
+  assert_eq!(ep_err.field(), EndpointUrlField::RestBase);
+  assert_eq!(ep_err.reason(), EndpointUrlError::UnsupportedScheme);
+  assert!(std::format!("{ep_err}").contains("rest_base_url"));
+}
+
 #[cfg(any(feature = "std", feature = "alloc"))]
 mod alloc_tests {
   use core::time::Duration;
@@ -296,6 +416,281 @@ mod alloc_tests {
       Some(Duration::from_secs(5))
     );
     assert_eq!(synced.remaining(1_790_000_005_000), 15);
+  }
+
+  #[test]
+  fn auth_signing_context_encoded_request_and_alloc_errors_full_coverage() {
+    use core::str::FromStr as _;
+
+    use varcurl_types::{
+      ClientOrderId, Decimal, OrderId, Side, Symbol, Utf8Bytes,
+      order::{
+        CancelOrderTarget, CancelOrdersTarget, HistoryQuery, ListOrdersQuery, PlaceMarketOrder,
+        PlaceOrderBody,
+      },
+    };
+
+    use crate::{
+      DecodeError, EncodeError, EndpointUrlField, HttpStatusError,
+      http::{
+        CancelOrder, CancelOrders, GetInstrument, GetOrder, GetPosition, GetTicker, ListFills,
+        ListOrderHistory, ListOrders, PlaceOrder,
+      },
+    };
+
+    // PublicKeyHex, SignatureHex, BodySha256Hex parse errors + Display + AsRef.
+    let bad_pk = format!("0x{}", "g".repeat(64));
+    assert_eq!(
+      PublicKeyHex::parse(&bad_pk),
+      Err(InvalidHexCredentialError::InvalidHexChar)
+    );
+    let key = PublicKeyHex::parse(VECTOR_PUBKEY).unwrap();
+    assert_eq!(format!("{key}"), VECTOR_PUBKEY);
+    assert_eq!(key.as_ref(), VECTOR_PUBKEY);
+
+    assert_eq!(
+      SignatureHex::parse("abcd"),
+      Err(InvalidHexCredentialError::MissingPrefix)
+    );
+    assert_eq!(
+      SignatureHex::parse("0x1234"),
+      Err(InvalidHexCredentialError::InvalidLength)
+    );
+    let bad_sig = format!("0x{}", "z".repeat(128));
+    assert_eq!(
+      SignatureHex::parse(&bad_sig),
+      Err(InvalidHexCredentialError::InvalidHexChar)
+    );
+    let sig = SignatureHex::parse(VECTOR_SIG_TESTNET).unwrap();
+    assert_eq!(format!("{sig}"), VECTOR_SIG_TESTNET);
+    assert_eq!(sig.as_ref(), VECTOR_SIG_TESTNET);
+
+    let parsed_empty = BodySha256Hex::parse(EMPTY_BODY_SHA256_HEX).unwrap();
+    assert_eq!(parsed_empty, BodySha256Hex::empty());
+    assert_eq!(format!("{parsed_empty}"), EMPTY_BODY_SHA256_HEX);
+    assert_eq!(parsed_empty.as_ref(), EMPTY_BODY_SHA256_HEX);
+    assert_eq!(
+      BodySha256Hex::parse("short"),
+      Err(InvalidHexCredentialError::InvalidLength)
+    );
+    assert_eq!(
+      BodySha256Hex::parse(&EMPTY_BODY_SHA256_HEX.to_ascii_uppercase()),
+      Err(InvalidHexCredentialError::UppercaseNotAllowed)
+    );
+    assert_eq!(
+      BodySha256Hex::parse(&"z".repeat(64)),
+      Err(InvalidHexCredentialError::InvalidHexChar)
+    );
+
+    // SignedHeaders getters.
+    let signed = SignedHeaders::new(key.clone(), 1_790_000_000_123, sig.clone()).unwrap();
+    assert_eq!(signed.public_key(), &key);
+    assert_eq!(signed.timestamp_ms(), 1_790_000_000_123);
+    assert_eq!(signed.signature(), &sig);
+
+    // SignRequestContext getters + canonical_signing_message.
+    let ctx = SignRequestContext::new(
+      Environment::Mainnet,
+      HttpMethod::Post,
+      "/v1/orders",
+      b"{}",
+      1_790_000_000_123,
+      AuthScope::Trade,
+      true,
+    );
+    assert_eq!(ctx.environment(), Environment::Mainnet);
+    assert_eq!(ctx.method(), HttpMethod::Post);
+    assert_eq!(ctx.path_and_query(), "/v1/orders");
+    assert_eq!(ctx.body(), b"{}");
+    assert_eq!(ctx.timestamp_ms(), 1_790_000_000_123);
+    assert_eq!(ctx.scope(), AuthScope::Trade);
+    assert!(ctx.replay_guarded());
+    let ctx_msg = ctx.canonical_signing_message(&key, &parsed_empty);
+    assert_eq!(
+      ctx_msg,
+      build_canonical_signing_message(
+        Environment::Mainnet,
+        &key,
+        1_790_000_000_123,
+        HttpMethod::Post,
+        "/v1/orders",
+        &parsed_empty,
+      )
+    );
+
+    // EndpointHost predicates + Default.
+    assert_eq!(EndpointHost::default(), EndpointHost::OmniApi);
+    assert!(EndpointHost::OmniApi.is_omni_api());
+    assert!(!EndpointHost::OmniApi.is_legacy_stats());
+    assert!(EndpointHost::LegacyStats.is_legacy_stats());
+    assert!(!EndpointHost::LegacyStats.is_omni_api());
+
+    // EncodedRequest methods: weight, signed_headers, with_signed_headers, set_signed_headers,
+    // canonical_signing_message, headers with JSON body, sign_with on public / negative / failing.
+    struct FailingSigner {
+      key: PublicKeyHex,
+    }
+    impl RequestSigner for FailingSigner {
+      fn public_key(&self) -> &PublicKeyHex {
+        &self.key
+      }
+      fn sign_request(&self, _ctx: &SignRequestContext<'_>) -> Result<SignedHeaders, SigningError> {
+        Err(SigningError::Backend(Utf8Bytes::from_static("kms offline")))
+      }
+    }
+    let failing = FailingSigner { key: key.clone() };
+    assert_eq!(failing.public_key(), &key);
+
+    let signer = StaticTestSigner {
+      key: key.clone(),
+      sig,
+    };
+    assert_eq!(signer.public_key(), &key);
+
+    let req = EncodedRequest::new(
+      EndpointHost::OmniApi,
+      HttpMethod::Post,
+      "/v1/orders",
+      EncodedBody::Json(std::vec![b'{', b'}']),
+      AuthScope::Trade,
+      true,
+      2,
+    );
+    assert_eq!(req.weight(), 2);
+    assert!(req.signed_headers().is_none());
+    assert_eq!(req.headers().len(), 1);
+    assert_eq!(
+      req.canonical_signing_message(Environment::Mainnet, &key, 1_790_000_000_123, &parsed_empty),
+      ctx_msg
+    );
+    let mut with_hdrs = req.with_signed_headers(signed.clone());
+    assert_eq!(with_hdrs.signed_headers(), Some(&signed));
+    assert_eq!(with_hdrs.headers().len(), 4);
+    with_hdrs.set_signed_headers(signed.clone());
+    assert_eq!(with_hdrs.signed_headers(), Some(&signed));
+
+    assert_eq!(
+      with_hdrs.sign_with(Environment::Mainnet, -1, &signer),
+      Err(SigningError::NegativeTimestamp)
+    );
+    let backend_err = with_hdrs
+      .sign_with(Environment::Mainnet, 1_790_000_000_123, &failing)
+      .unwrap_err();
+    assert!(backend_err.is_backend());
+    assert!(format!("{backend_err}").contains("kms offline"));
+
+    let mut public_req = EncodedRequest::new(
+      EndpointHost::LegacyStats,
+      HttpMethod::Get,
+      "/metadata/v2/stats",
+      EncodedBody::Empty,
+      AuthScope::Public,
+      false,
+      1,
+    );
+    assert!(public_req.headers().is_empty());
+    public_req
+      .sign_with(Environment::Mainnet, -1, &failing)
+      .unwrap();
+    assert!(public_req.signed_headers().is_none());
+
+    // EndpointOptions::with_environment and Endpoints::base_url_for(LegacyStats).
+    let opts = EndpointOptions::default().with_environment(Environment::Testnet);
+    assert_eq!(opts.environment(), Environment::Testnet);
+    assert!(opts.rest_base_url().is_none());
+    assert!(opts.legacy_stats_base_url().is_none());
+    let resolved = opts.resolve().unwrap();
+    assert_eq!(resolved, Endpoints::testnet());
+    assert_eq!(
+      resolved.base_url_for(EndpointHost::LegacyStats),
+      crate::LEGACY_STATS_BASE_URL
+    );
+    let bad_legacy = EndpointOptions::default()
+      .with_legacy_stats_base_url("ftp://bad.stats")
+      .resolve()
+      .unwrap_err();
+    assert_eq!(bad_legacy.field(), EndpointUrlField::LegacyStatsBase);
+
+    // RateLimitHeaders malformed/empty/missing branches + RateLimitBudget sync with empty headers.
+    let empty_hdrs = RateLimitHeaders::parse([
+      ("x-ratelimit-limit", "bad"),
+      ("x-ratelimit-remaining", "bad"),
+      ("x-ratelimit-reset", "bad"),
+      ("retry-after", "not-a-delay"),
+      ("x-request-id", "   "),
+      ("x-other", "ignored"),
+    ]);
+    assert_eq!(empty_hdrs.limit(), None);
+    assert_eq!(empty_hdrs.remaining(), None);
+    assert_eq!(empty_hdrs.reset_epoch_secs(), None);
+    assert_eq!(empty_hdrs.retry_after_secs(), None);
+    assert_eq!(empty_hdrs.retry_after(), None);
+    assert!(empty_hdrs.request_id().is_none());
+
+    let mut budget = RateLimitBudget::default();
+    budget.sync_from_headers(1_000, &empty_hdrs);
+    assert_eq!(budget.remaining(1_000), 60);
+    let partial = RateLimitHeaders::parse([("x-ratelimit-remaining", "25")]);
+    assert_eq!(partial.retry_after(), None);
+    budget.sync_from_headers(2_000, &partial);
+    assert_eq!(budget.remaining(2_000), 25);
+
+    // Alloc EncodeError / DecodeError variants & helpers.
+    let enc_param = EncodeError::InvalidParameter(Utf8Bytes::from_static("empty symbol"));
+    assert!(enc_param.is_invalid_parameter());
+    assert!(format!("{enc_param}").contains("empty symbol"));
+
+    let http_429 = DecodeError::HttpStatus(HttpStatusError::from_bytes(429, b"slow down"));
+    assert!(http_429.is_http_status());
+    assert!(!http_429.is_api());
+    assert!(!http_429.is_invalid_utf8());
+    assert!(http_429.api_error().is_none());
+    assert!(http_429.error_code().is_none());
+    assert_eq!(http_429.http_status(), Some(429));
+    assert!(http_429.is_rate_limited());
+    assert!(!http_429.is_outcome_unknown());
+    assert!(!http_429.is_timestamp_out_of_window());
+    assert!(!http_429.is_replayed_request());
+    assert!(!http_429.is_ip_not_allowed());
+    assert_eq!(http_429.server_time_ms(), None);
+    assert_eq!(http_429.retry_after_ms(), None);
+    assert!(!format!("{http_429}").is_empty());
+
+    let bad_utf8 = DecodeError::InvalidUtf8(Utf8Bytes::from_static("not utf8"));
+    assert!(bad_utf8.is_invalid_utf8());
+    assert_eq!(bad_utf8.http_status(), None);
+    assert!(!bad_utf8.is_rate_limited());
+    assert!(format!("{bad_utf8}").contains("not utf8"));
+
+    // Operation struct constructors and getters.
+    let inst_op = GetInstrument::new("BTC-PERP");
+    assert_eq!(inst_op.symbol(), "BTC-PERP");
+    let tick_op = GetTicker::new("ETH-PERP");
+    assert_eq!(tick_op.symbol(), "ETH-PERP");
+    let pos_op = GetPosition::new("SOL-PERP");
+    assert_eq!(pos_op.symbol(), "SOL-PERP");
+    let body = PlaceOrderBody::Market(PlaceMarketOrder::new(
+      "BTC-PERP",
+      Side::Buy,
+      Decimal::from_str("0.5").unwrap(),
+      Decimal::from_str("0.01").unwrap(),
+    ));
+    let place_op = PlaceOrder::new(body.clone());
+    assert_eq!(place_op.body(), &body);
+    let list_op = ListOrders::default();
+    assert_eq!(list_op.query(), &ListOrdersQuery::All);
+    let cid = ClientOrderId::new("bot:get-1").unwrap();
+    let cancel_op = CancelOrder::new(CancelOrderTarget::ClientOrderId(cid));
+    assert!(cancel_op.target().is_client_order_id());
+    let cancel_batch_op = CancelOrders::new(CancelOrdersTarget::from(Symbol::from("BTC-PERP")));
+    assert!(cancel_batch_op.target().is_symbol());
+    let hist_op = ListOrderHistory::default();
+    assert_eq!(hist_op.query(), &HistoryQuery::default());
+    let fills_op = ListFills::default();
+    assert_eq!(fills_op.query(), &HistoryQuery::default());
+    let oid = OrderId::from_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
+    let get_ord_op = GetOrder::new(oid);
+    assert_eq!(get_ord_op.order_id(), oid);
   }
 }
 
@@ -599,5 +994,331 @@ mod serde_tests {
       .unwrap_err();
     assert!(matches!(err_html, DecodeError::HttpStatus(_)));
     assert_eq!(err_html.http_status(), Some(502));
+  }
+
+  struct FailingEncodeCodec;
+
+  impl JsonCodec for FailingEncodeCodec {
+    fn encode_vec<T: serde::Serialize + ?Sized>(
+      &self,
+      _value: &T,
+    ) -> Result<std::vec::Vec<u8>, JsonError> {
+      Err(
+        DefaultJsonCodec::default()
+          .decode_slice::<u8>(b"not-json")
+          .unwrap_err(),
+      )
+    }
+
+    fn decode_slice<T: serde::de::DeserializeOwned>(&self, bytes: &[u8]) -> Result<T, JsonError> {
+      DefaultJsonCodec::default().decode_slice(bytes)
+    }
+  }
+
+  #[test]
+  fn encode_errors_and_decode_all_17_operations_plus_edge_cases() {
+    use std::format;
+
+    let codec = DefaultJsonCodec::default();
+
+    // Symbol and cursor validation error paths across every parameterized operation.
+    assert!(
+      GetTicker::new(" ")
+        .encode(&codec)
+        .unwrap_err()
+        .is_invalid_parameter()
+    );
+    assert!(
+      GetPosition::new("")
+        .encode(&codec)
+        .unwrap_err()
+        .is_invalid_parameter()
+    );
+    assert!(
+      ListOrders::new(ListOrdersQuery::from(Symbol::from("  ")))
+        .encode(&codec)
+        .unwrap_err()
+        .is_invalid_parameter()
+    );
+    assert!(
+      CancelOrders::new(CancelOrdersTarget::from(Symbol::from("")))
+        .encode(&codec)
+        .unwrap_err()
+        .is_invalid_parameter()
+    );
+    assert!(
+      ListOrderHistory::new(HistoryQuery::default().with_symbol(" "))
+        .encode(&codec)
+        .unwrap_err()
+        .is_invalid_parameter()
+    );
+    assert!(
+      ListFills::new(HistoryQuery::default().with_cursor(Cursor::from("")))
+        .encode(&codec)
+        .unwrap_err()
+        .is_invalid_parameter()
+    );
+
+    // Empty HistoryQuery encodes bare paths without `?`.
+    assert_eq!(
+      ListOrderHistory::default()
+        .encode(&codec)
+        .unwrap()
+        .path_and_query(),
+      "/v1/orders/history"
+    );
+    assert_eq!(
+      ListFills::default()
+        .encode(&codec)
+        .unwrap()
+        .path_and_query(),
+      "/v1/fills"
+    );
+
+    // Json encode error path on PlaceOrder.
+    let place_body = PlaceOrderBody::Market(PlaceMarketOrder::new(
+      "BTC-PERP",
+      Side::Buy,
+      Decimal::from_str("0.1").unwrap(),
+      Decimal::from_str("0.01").unwrap(),
+    ));
+    let enc_json_err = PlaceOrder::new(place_body)
+      .encode(&FailingEncodeCodec)
+      .unwrap_err();
+    assert!(enc_json_err.is_json());
+    assert!(!format!("{enc_json_err}").is_empty());
+
+    // Decode all remaining 14 operations cleanly inside varcurl-proto.
+    let instrument_json = r#"{
+      "symbol":"BTC-PERP",
+      "underlying":"BTC",
+      "settlement_asset":"USDC",
+      "contract_multiplier":1,
+      "price_precision":{"min_decimal_figures":2,"max_decimal_only_figures":4,"max_significant_figures":6},
+      "min_notional":"10",
+      "close_only":false,
+      "margin_modes":["cross","isolated"],
+      "status":"open",
+      "size_step":"0.001",
+      "next_open_at":null,
+      "next_close_at":null,
+      "scheduled_delist_at":null
+    }"#;
+    let ticker_json = r#"{"symbol":"BTC-PERP","mark_price":"95000.25","index_price":"95001.00","updated_at":1796621764986}"#;
+    let account_json = r#"{
+      "equity":"12500.50",
+      "unrealized_pnl":"-150.25",
+      "initial_margin":"2000.00",
+      "maintenance_margin":"1000.00",
+      "cross":{"balance":"10000.50","initial_margin":"1500.00","maintenance_margin":"750.00","available":"8500.50"},
+      "isolated":[]
+    }"#;
+    let position_json = r#"{
+      "symbol":"BTC-PERP",
+      "size":"0.5",
+      "entry_price":"94000.0",
+      "mark_price":"95000.0",
+      "unrealized_pnl":"500.0",
+      "realized_pnl":"12.5",
+      "cum_funding":"-3.25",
+      "initial_margin":"950.0",
+      "maintenance_margin":"475.0",
+      "liquidation_price":"80000.0",
+      "margin_mode":"cross",
+      "leverage":"50",
+      "isolated_margin":null,
+      "opened_at":1796600000000,
+      "updated_at":1796620000000
+    }"#;
+    let order_json = r#"{
+      "order_id":"550e8400-e29b-41d4-a716-446655440000",
+      "client_order_id":"bot:1",
+      "parent_order_id":null,
+      "symbol":"BTC-PERP",
+      "side":"buy",
+      "size":"0.1",
+      "reduce_only":false,
+      "max_slippage":"0.01",
+      "created_at":1790000000123,
+      "type":"market",
+      "status":"queued"
+    }"#;
+    let fills_json = r#"{
+      "results":[{
+        "trade_id":"660e8400-e29b-41d4-a716-446655440000",
+        "order_id":"550e8400-e29b-41d4-a716-446655440000",
+        "client_order_id":"bot:1",
+        "symbol":"BTC-PERP",
+        "type":"trade",
+        "side":"buy",
+        "size":"0.1",
+        "price":"95000.00",
+        "created_at":1790000000200
+      }]
+    }"#;
+    let stats_json = r#"{
+      "total_volume_24h":"100",
+      "cumulative_volume":"1000",
+      "tvl":"500",
+      "open_interest":"250",
+      "num_markets":1,
+      "loss_refund":{"pool_size":"0","refunded_24h":"0"},
+      "listings":[]
+    }"#;
+
+    let instruments_page = format!(r#"{{"results":[{instrument_json}]}}"#);
+    let tickers_page = format!(r#"{{"results":[{ticker_json}]}}"#);
+    let positions_page = format!(r#"{{"results":[{position_json}]}}"#);
+    let orders_page = format!(r#"{{"results":[{order_json}]}}"#);
+    let canceled_json = format!(r#"{{"canceled":[{order_json}]}}"#);
+
+    assert_eq!(
+      ListInstruments
+        .decode(&codec, 200, instruments_page.as_bytes())
+        .unwrap()
+        .len(),
+      1
+    );
+    assert_eq!(
+      GetInstrument::new("BTC-PERP")
+        .decode(&codec, 200, instrument_json.as_bytes())
+        .unwrap()
+        .symbol(),
+      "BTC-PERP"
+    );
+    assert_eq!(
+      ListTickers
+        .decode(&codec, 200, tickers_page.as_bytes())
+        .unwrap()
+        .len(),
+      1
+    );
+    assert_eq!(
+      GetTicker::new("BTC-PERP")
+        .decode(&codec, 200, ticker_json.as_bytes())
+        .unwrap()
+        .symbol(),
+      "BTC-PERP"
+    );
+    assert_eq!(
+      GetAccount
+        .decode(&codec, 200, account_json.as_bytes())
+        .unwrap()
+        .equity(),
+      Decimal::from_str("12500.50").unwrap()
+    );
+    assert_eq!(
+      ListPositions
+        .decode(&codec, 200, positions_page.as_bytes())
+        .unwrap()
+        .len(),
+      1
+    );
+    assert!(
+      GetPosition::new("BTC-PERP")
+        .decode(&codec, 200, position_json.as_bytes())
+        .unwrap()
+        .is_long()
+    );
+    assert_eq!(
+      ListOrders::all()
+        .decode(&codec, 200, orders_page.as_bytes())
+        .unwrap()
+        .len(),
+      1
+    );
+    let oid = OrderId::from_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
+    assert_eq!(
+      CancelOrder::new(CancelOrderTarget::OrderId(oid))
+        .decode(&codec, 200, order_json.as_bytes())
+        .unwrap()
+        .order_id(),
+      oid
+    );
+    assert_eq!(
+      CancelOrders::all()
+        .decode(&codec, 200, canceled_json.as_bytes())
+        .unwrap()
+        .len(),
+      1
+    );
+    assert_eq!(
+      ListOrderHistory::default()
+        .decode(&codec, 200, orders_page.as_bytes())
+        .unwrap()
+        .len(),
+      1
+    );
+    assert_eq!(
+      GetOrder::new(oid)
+        .decode(&codec, 200, order_json.as_bytes())
+        .unwrap()
+        .order_id(),
+      oid
+    );
+    assert_eq!(
+      ListFills::default()
+        .decode(&codec, 200, fills_json.as_bytes())
+        .unwrap()
+        .len(),
+      1
+    );
+    assert_eq!(
+      GetMarketStats
+        .decode(&codec, 200, stats_json.as_bytes())
+        .unwrap()
+        .num_markets(),
+      1
+    );
+
+    // GetOpenApiSpec decode error paths: invalid UTF-8, structured non-2xx, and HTML non-2xx.
+    assert!(
+      GetOpenApiSpec
+        .decode(&codec, 200, &[0xFF, 0xFE])
+        .unwrap_err()
+        .is_invalid_utf8()
+    );
+    let spec_api_err = GetOpenApiSpec
+      .decode(
+        &codec,
+        401,
+        b"  {\"error_code\":\"unknown_key\",\"error_message\":\"bad key\"}",
+      )
+      .unwrap_err();
+    assert!(spec_api_err.is_api());
+    match spec_api_err {
+      DecodeError::Api(resp) => {
+        assert_eq!(resp.status(), 401);
+        assert_eq!(resp.error_body().error_code(), &ErrorCode::UnknownKey);
+        assert!(format!("{resp}").contains("unknown_key"));
+        let owned = resp.into_body();
+        assert_eq!(owned.error_code(), &ErrorCode::UnknownKey);
+      }
+      other => panic!("expected DecodeError::Api, got {other:?}"),
+    }
+    assert!(
+      GetOpenApiSpec
+        .decode(&codec, 502, b"<html>502</html>")
+        .unwrap_err()
+        .is_http_status()
+    );
+
+    // Non-2xx malformed JSON object, empty body, and 200 invalid JSON.
+    assert!(
+      GetStatus
+        .decode(&codec, 400, br#"{"unexpected":true}"#)
+        .unwrap_err()
+        .is_http_status()
+    );
+    assert!(
+      GetStatus
+        .decode(&codec, 503, b"")
+        .unwrap_err()
+        .is_http_status()
+    );
+    let json_err = GetStatus.decode(&codec, 200, b"{not json}").unwrap_err();
+    assert!(json_err.is_json());
+    assert_eq!(json_err.http_status(), None);
+    assert!(!format!("{json_err}").is_empty());
   }
 }
