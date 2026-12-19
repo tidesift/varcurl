@@ -151,6 +151,10 @@ mod core_tests {
     core::hash::Hasher::finish(&hasher)
   }
 
+  fn assert_str_eq(actual: &str, expected: &str) {
+    assert_eq!(actual, expected);
+  }
+
   fn assert_closed_str_enum<T, E>(variants: &[(&str, T)], invalid: &str)
   where
     T: Copy
@@ -175,7 +179,7 @@ mod core_tests {
         T::try_from(Utf8Bytes::copy_from_str(wire)).unwrap(),
         expected
       );
-      assert_eq!(expected.as_ref(), wire);
+      assert_str_eq(expected.as_ref(), wire);
       assert_eq!(std::format!("{expected}"), wire);
       assert!(!std::format!("{expected:?}").is_empty());
       assert_eq!(hash_of(&expected), hash_of(&T::from_str(wire).unwrap()));
@@ -351,8 +355,9 @@ mod core_tests {
     assert!(!fixed.is_position());
     assert_eq!(fixed.unwrap_fixed_ref(), &Decimal::ONE);
     *fixed.unwrap_fixed_mut() = Decimal::TEN;
+    let mut ten = Decimal::TEN;
     assert_eq!(fixed.try_unwrap_fixed_ref(), Ok(&Decimal::TEN));
-    assert_eq!(fixed.try_unwrap_fixed_mut(), Ok(&mut Decimal::TEN));
+    assert_eq!(fixed.try_unwrap_fixed_mut(), Ok(&mut ten));
     assert_eq!(fixed.try_unwrap_fixed(), Ok(Decimal::TEN));
     assert_eq!(fixed.unwrap_fixed(), Decimal::TEN);
 
@@ -767,6 +772,10 @@ mod heap_tests {
     core::hash::Hasher::finish(&hasher)
   }
 
+  fn assert_str_eq(actual: &str, expected: &str) {
+    assert_eq!(actual, expected);
+  }
+
   fn assert_string_value<T>(raw_a: &'static str, raw_b: &'static str)
   where
     T: Clone
@@ -799,8 +808,8 @@ mod heap_tests {
     assert_eq!(hash_of(&a), hash_of(&a_owned));
     assert_eq!(std::format!("{a}"), raw_a);
     assert!(!std::format!("{a:?}").is_empty());
-    assert_eq!(a.as_ref(), raw_a);
-    assert_eq!(core::borrow::Borrow::<str>::borrow(&a), raw_a);
+    assert_str_eq(a.as_ref(), raw_a);
+    assert_str_eq(core::borrow::Borrow::<str>::borrow(&a), raw_a);
     assert_eq!(a.len(), raw_a.len());
     assert!(<T as PartialEq<str>>::eq(&a, raw_a));
     assert!(!<T as PartialEq<str>>::eq(&a, raw_b));
@@ -811,7 +820,7 @@ mod heap_tests {
     assert!(<&str as PartialEq<T>>::eq(&raw_a, &a));
     assert!(!<&str as PartialEq<T>>::eq(&raw_b, &a));
     let raw_back: Utf8Bytes = a_owned.into();
-    assert_eq!(raw_back.as_str(), raw_a);
+    assert_str_eq(raw_back.as_str(), raw_a);
   }
 
   fn assert_open_str_enum<T>(known: &[(&'static str, T, fn(&T) -> bool)], unknown: &'static str)
@@ -846,7 +855,7 @@ mod heap_tests {
       {
         assert!(!pred(other_variant));
       }
-      assert_eq!(expected.as_ref(), *wire);
+      assert_str_eq(expected.as_ref(), *wire);
       assert_eq!(std::format!("{expected}"), *wire);
       assert!(!std::format!("{expected:?}").is_empty());
       assert_eq!(hash_of(expected), hash_of(&from_ref));
@@ -867,7 +876,7 @@ mod heap_tests {
     assert_eq!(u_ref, u_utf8);
     assert_eq!(u_ref, u_string);
     assert_eq!(u_ref, u_parsed);
-    assert_eq!(u_ref.as_ref(), unknown);
+    assert_str_eq(u_ref.as_ref(), unknown);
     assert_eq!(std::format!("{u_ref}"), unknown);
     assert_eq!(hash_of(&u_ref), hash_of(&u_utf8));
     assert!(<T as PartialEq<str>>::eq(&u_ref, unknown));
