@@ -11,6 +11,7 @@ request, and `release.yml` publishes the released section as the GitHub Release 
 
 ### Added
 
+- Add live public `strict-serde` wire verification (`varcurl/tests/live_wire.rs`, `.github/workflows/live-public.yml`) exercising `GetMarketStats` (`GET /metadata/v2/stats`) across both sync (`ureq`) and async (`reqwest`) clients on Mainnet and Testnet, an offline exhaustive operation coverage guard (`varcurl/tests/live_coverage_guard.rs`) partitioning all 17 `varcurl-proto` operations, and sanitized offline Testnet stats regression fixtures (`varcurl-types/tests/fixtures/live_testnet_stats.json`, `varcurl-types/tests/live_fixtures.rs`).
 - Implement Layer 2 HTTP clients in `varcurl` built on `tidecurl-transport` (`0.0.1`), exposing `build_raw_request`, `parse_rate_limit_headers`, `HttpClientError`, and generic `SyncHttpClient` / `AsyncHttpClient` (`UreqHttpClient` under `ureq`, `ReqwestHttpClient` under `reqwest`) with optional `RequestSigner` and `ClockOffsetTracker` integration while preserving pure `no_std` and independent `alloc` / `std` tiers.
 - Initialize the three-crate `varcurl` workspace (`varcurl-types`, `varcurl-proto`, `varcurl`) and CI workflows.
 - Implement Layer 0 `varcurl-types` (`no_std` core + independent `alloc` and `std` tiers, `#![forbid(unsafe_code)]`, `serde` and `strict-serde`) covering all Variational Omni OpenAPI 3.1.0 `/v1` schemas (`market`, `account`, `order`, `fill`, `error`, `Page`, `Decimal`, `PricePrecision`) and public `/metadata/v2/stats` models (`stats`), with OpenAPI and live-captured `strict-serde` fixture tests.
