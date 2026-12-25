@@ -24,13 +24,16 @@ mod transport_core_tests {
     http_types::{HeaderMap, HeaderName, HeaderValue, StatusCode, Version, header::CONTENT_TYPE},
   };
   use varcurl_proto::{
-    AuthScope, EncodedBody, EncodedRequest, EndpointHost, EndpointOptions, Endpoints, Environment,
-    HttpMethod, PublicKeyHex, RateLimitBudget, RequestSigner, SignRequestContext, SignatureHex,
-    SignedHeaders, SigningError, X_REQUEST_TIMESTAMP_MS_HEADER, X_VARIATIONAL_KEY_HEADER,
-    X_VARIATIONAL_SIGNATURE_HEADER,
+    AuthScope, DecodeError, EncodedBody, EncodedRequest, EndpointHost, EndpointOptions, Endpoints,
+    Environment, HttpMethod, HttpStatusError, PublicKeyHex, RateLimitBudget, RequestSigner,
+    SignRequestContext, SignatureHex, SignedHeaders, SigningError, X_REQUEST_TIMESTAMP_MS_HEADER,
+    X_VARIATIONAL_KEY_HEADER, X_VARIATIONAL_SIGNATURE_HEADER,
   };
 
-  use crate::http::{AsyncHttpClient, SyncHttpClient, build_raw_request, parse_rate_limit_headers};
+  use crate::http::{
+    AsyncHttpClient, FailedResponse, HttpClientError, SyncHttpClient, build_raw_request,
+    parse_rate_limit_headers,
+  };
 
   const TEST_PUBKEY: &str = "0x17cb79fb2b4120f2b1ec65e4198d6e08b28e813feb01e4a400839b85e18080ce";
   const TEST_SIG: &str = "0x220cd5edab6547e74fb79110fe4c2fcd9a6cbd014ce96874d5c527d3d2a51010d3712df3af73ec76d7223b8a8c16567613b6f658d3db2dfeed75d79d2d5f790f";
@@ -242,12 +245,27 @@ mod transport_core_tests {
     );
 
     let resp = raw_response(429, headers, b"{}");
-    let parsed = parse_rate_limit_headers(&resp);
+    let parsed = parse_rate_limit_headers(resp.headers());
     assert_eq!(parsed.limit(), Some(60));
     assert_eq!(parsed.remaining(), Some(12));
     assert_eq!(parsed.reset_epoch_secs(), Some(1_790_000_060));
     assert_eq!(parsed.retry_after(), Some(Duration::from_secs(3)));
     assert_eq!(parsed.request_id().unwrap().as_str(), "req-xyz-789");
+
+    // FailedResponse re-exports and From<FailedResponse<DecodeError>> into HttpClientError.
+    let failed: FailedResponse<DecodeError> = resp
+      .decode_with(|raw| {
+        Err::<(), DecodeError>(DecodeError::HttpStatus(HttpStatusError::from_bytes(
+          raw.status_code(),
+          raw.body(),
+        )))
+      })
+      .unwrap_err();
+    let _: &crate::FailedResponse<DecodeError> = &failed;
+    let _: &crate::transport::FailedResponse<DecodeError> = &failed;
+    let client_err: HttpClientError<MockErr> = failed.into();
+    assert!(client_err.is_decode());
+    assert!(client_err.to_string().contains("(HTTP 429)"));
 
     let mut budget = RateLimitBudget::default();
     budget.sync_from_headers(1_790_000_000_000, &parsed);
@@ -446,25 +464,30 @@ mod transport_serde_tests {
     pin::Pin,
     str::FromStr as _,
     task::{Context, Poll, Waker},
+    time::Duration,
   };
-  use std::{collections::VecDeque, sync::Mutex};
+  use std::{collections::VecDeque, error::Error as _, sync::Mutex};
 
   use tidecurl_transport::{
     AsyncHttpTransport, BoxHttpFuture, RawHttpRequest, RawHttpResponse, SyncHttpTransport,
-    http_types::{HeaderMap, StatusCode, Version},
+    http_types::{
+      HeaderMap, HeaderName, HeaderValue, StatusCode, Version,
+      header::{CONTENT_TYPE, RETRY_AFTER, SET_COOKIE},
+    },
   };
   use varcurl_proto::{
-    DefaultJsonCodec, Environment, HttpMethod, PublicKeyHex, RequestSigner, SignRequestContext,
-    SignatureHex, SignedHeaders, SigningError, X_REQUEST_TIMESTAMP_MS_HEADER,
+    DefaultJsonCodec, Environment, HttpMethod, PublicKeyHex, RateLimitBudget, RequestSigner,
+    SignRequestContext, SignatureHex, SignedHeaders, SigningError, X_REQUEST_TIMESTAMP_MS_HEADER,
     X_VARIATIONAL_KEY_HEADER, X_VARIATIONAL_SIGNATURE_HEADER,
     http::{GetInstrument, GetMarketStats, GetStatus, PlaceOrder},
   };
   use varcurl_types::{
     Decimal, Side, Utf8Bytes,
+    error::ErrorCode,
     order::{PlaceMarketOrder, PlaceOrderBody},
   };
 
-  use crate::http::{AsyncHttpClient, SyncHttpClient};
+  use crate::http::{AsyncHttpClient, HttpClientError, SyncHttpClient, parse_rate_limit_headers};
 
   const TEST_PUBKEY: &str = "0x17cb79fb2b4120f2b1ec65e4198d6e08b28e813feb01e4a400839b85e18080ce";
   const TEST_SIG: &str = "0x220cd5edab6547e74fb79110fe4c2fcd9a6cbd014ce96874d5c527d3d2a51010d3712df3af73ec76d7223b8a8c16567613b6f658d3db2dfeed75d79d2d5f790f";
@@ -572,10 +595,14 @@ mod transport_serde_tests {
   }
 
   fn raw_response(status: u16, body: &[u8]) -> RawHttpResponse {
+    raw_response_with_headers(status, HeaderMap::new(), body)
+  }
+
+  fn raw_response_with_headers(status: u16, headers: HeaderMap, body: &[u8]) -> RawHttpResponse {
     RawHttpResponse::new(
       StatusCode::from_u16(status).unwrap(),
       Version::HTTP_11,
-      HeaderMap::new(),
+      headers,
       body.to_vec(),
     )
   }
@@ -612,7 +639,7 @@ mod transport_serde_tests {
       Environment::Mainnet,
       MockHttp::new(vec![Ok(raw_response(200, stats_json))]),
     );
-    let stats = unsigned.execute(&GetMarketStats).unwrap();
+    let stats = unsigned.execute(&GetMarketStats).unwrap().into_body();
     assert_eq!(stats.num_markets(), 1);
     assert!(
       unsigned
@@ -637,7 +664,7 @@ mod transport_serde_tests {
       ]),
     )
     .with_signer(TestSigner::ok());
-    let status = signed.execute(&GetStatus).unwrap();
+    let status = signed.execute(&GetStatus).unwrap().into_body();
     assert!(status.status().is_ok());
 
     let place = PlaceOrder::new(PlaceOrderBody::Market(PlaceMarketOrder::new(
@@ -646,10 +673,11 @@ mod transport_serde_tests {
       Decimal::from_str("0.1").unwrap(),
       Decimal::from_str("0.01").unwrap(),
     )));
-    let placed = signed
+    let placed_resp = signed
       .execute_signed_at(&place, 1_790_000_000_123, &TestSigner::ok())
       .unwrap();
-    assert_eq!(placed.len(), 1);
+    assert_eq!(placed_resp.status(), StatusCode::ACCEPTED);
+    assert_eq!(placed_resp.into_body().len(), 1);
 
     let decode_err = signed.execute(&GetStatus).unwrap_err();
     assert!(decode_err.is_decode());
@@ -697,6 +725,7 @@ mod transport_serde_tests {
     assert_eq!(
       block_on(async_unsigned.execute(&GetMarketStats))
         .unwrap()
+        .into_body()
         .num_markets(),
       1
     );
@@ -708,6 +737,7 @@ mod transport_serde_tests {
     assert!(
       block_on(async_unsigned.execute_signed(&GetStatus, &TestSigner::ok()))
         .unwrap()
+        .into_body()
         .status()
         .is_ok()
     );
@@ -719,6 +749,7 @@ mod transport_serde_tests {
         &TestSigner::ok(),
       ))
       .unwrap()
+      .into_body()
       .status()
       .is_ok()
     );
@@ -727,5 +758,268 @@ mod transport_serde_tests {
         .unwrap_err()
         .is_signing()
     );
+  }
+
+  fn whole_answer_fixture_responses() -> Vec<Result<RawHttpResponse, MockErr>> {
+    // 1. 429 with Retry-After, rate-limit headers, Set-Cookie, and Variational ErrorBody JSON.
+    let mut headers_429 = HeaderMap::new();
+    headers_429.insert(RETRY_AFTER, HeaderValue::from_static("5"));
+    headers_429.insert(
+      HeaderName::from_static("x-ratelimit-limit"),
+      HeaderValue::from_static("60"),
+    );
+    headers_429.insert(
+      HeaderName::from_static("x-ratelimit-remaining"),
+      HeaderValue::from_static("0"),
+    );
+    headers_429.insert(
+      HeaderName::from_static("x-ratelimit-reset"),
+      HeaderValue::from_static("1790000060"),
+    );
+    headers_429.insert(
+      HeaderName::from_static("x-request-id"),
+      HeaderValue::from_static("req-429-limit"),
+    );
+    headers_429.insert(
+      SET_COOKIE,
+      HeaderValue::from_static("session=super-secret-cookie"),
+    );
+    let body_429 = br#"{"error_code":"rate_limited","error_message":"slow down","retry_after_ms":5000,"request_id":"req-429-limit"}"#;
+
+    // 2. 202 with HTML page (e.g. WAF challenge).
+    let mut headers_202 = HeaderMap::new();
+    headers_202.insert(
+      CONTENT_TYPE,
+      HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    headers_202.insert(
+      HeaderName::from_static("x-request-id"),
+      HeaderValue::from_static("req-202-waf"),
+    );
+    let body_202 = b"<!doctype html><html><body>challenge required</body></html>";
+
+    // 3. 200 with HTML page (e.g. proxy / captive portal).
+    let mut headers_200_html = HeaderMap::new();
+    headers_200_html.insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
+    headers_200_html.insert(
+      HeaderName::from_static("x-request-id"),
+      HeaderValue::from_static("req-200-html"),
+    );
+    let body_200_html = b"<html><body>maintenance page</body></html>";
+
+    // 4. 403 with HTML page (e.g. firewall block).
+    let mut headers_403_html = HeaderMap::new();
+    headers_403_html.insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
+    headers_403_html.insert(
+      HeaderName::from_static("x-request-id"),
+      HeaderValue::from_static("req-403-waf"),
+    );
+    let body_403_html =
+      b"<html><head><title>403 Forbidden</title></head><body>blocked</body></html>";
+
+    // 5. 200 success with Variational rate-limit & correlation headers.
+    let mut headers_200_ok = HeaderMap::new();
+    headers_200_ok.insert(
+      HeaderName::from_static("x-ratelimit-limit"),
+      HeaderValue::from_static("60"),
+    );
+    headers_200_ok.insert(
+      HeaderName::from_static("x-ratelimit-remaining"),
+      HeaderValue::from_static("42"),
+    );
+    headers_200_ok.insert(
+      HeaderName::from_static("x-ratelimit-reset"),
+      HeaderValue::from_static("1790000060"),
+    );
+    headers_200_ok.insert(
+      HeaderName::from_static("x-request-id"),
+      HeaderValue::from_static("req-200-ok"),
+    );
+
+    vec![
+      Ok(raw_response_with_headers(429, headers_429, body_429)),
+      Ok(raw_response_with_headers(202, headers_202, body_202)),
+      Ok(raw_response_with_headers(
+        200,
+        headers_200_html,
+        body_200_html,
+      )),
+      Ok(raw_response_with_headers(
+        403,
+        headers_403_html,
+        body_403_html,
+      )),
+      Ok(raw_response_with_headers(
+        200,
+        headers_200_ok,
+        br#"{"status":"ok"}"#,
+      )),
+    ]
+  }
+
+  fn assert_429_failed(err: HttpClientError<MockErr>) {
+    let HttpClientError::Decode(failed) = err else {
+      panic!("expected Decode error, got {err:?}");
+    };
+    assert_eq!(failed.response().status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(failed.response().status_code(), 429);
+    assert_eq!(
+      failed.response().retry_after(),
+      Some(Duration::from_secs(5))
+    );
+    assert_eq!(failed.error().error_code(), Some(&ErrorCode::RateLimited));
+    assert!(failed.error().is_rate_limited());
+    assert_eq!(failed.error().retry_after_ms(), Some(5000));
+    assert!(failed.to_string().contains("(HTTP 429)"));
+    assert!(failed.source().is_some());
+
+    let dbg = format!("{failed:?}");
+    assert!(!dbg.contains("super-secret-cookie"));
+    let raw_dbg = format!("{:?}", failed.response());
+    assert!(!raw_dbg.contains("super-secret-cookie"));
+    assert!(!raw_dbg.contains("slow down"));
+
+    let rl = parse_rate_limit_headers(failed.response().headers());
+    assert_eq!(rl.limit(), Some(60));
+    assert_eq!(rl.remaining(), Some(0));
+    assert_eq!(rl.reset_epoch_secs(), Some(1_790_000_060));
+    assert_eq!(rl.retry_after(), Some(Duration::from_secs(5)));
+    assert_eq!(rl.request_id().unwrap().as_str(), "req-429-limit");
+
+    let (decode_err, raw) = failed.into_parts();
+    assert_eq!(decode_err.error_code(), Some(&ErrorCode::RateLimited));
+    assert_eq!(raw.status_code(), 429);
+  }
+
+  fn assert_html_failed(
+    err: HttpClientError<MockErr>,
+    expected_status: StatusCode,
+    expected_content_type: &str,
+    expected_request_id: &str,
+    expected_body: &[u8],
+    expect_http_status_err: bool,
+  ) {
+    let HttpClientError::Decode(failed) = err else {
+      panic!("expected Decode error, got {err:?}");
+    };
+    assert_eq!(failed.response().status(), expected_status);
+    assert_eq!(failed.response().status_code(), expected_status.as_u16());
+    assert_eq!(
+      failed
+        .response()
+        .headers()
+        .get(CONTENT_TYPE)
+        .unwrap()
+        .to_str()
+        .unwrap(),
+      expected_content_type
+    );
+    let rl = parse_rate_limit_headers(failed.response().headers());
+    assert_eq!(rl.request_id().unwrap().as_str(), expected_request_id);
+    assert_eq!(failed.response().body(), expected_body);
+    if expect_http_status_err {
+      assert!(failed.error().is_http_status());
+      assert_eq!(failed.error().http_status(), Some(expected_status.as_u16()));
+    } else {
+      assert!(failed.error().is_json());
+    }
+  }
+
+  fn assert_success_with_headers(
+    response: tidecurl_transport::http_types::Response<varcurl_types::market::Status>,
+  ) {
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.version(), Version::HTTP_11);
+    assert_eq!(
+      response
+        .headers()
+        .get("x-ratelimit-remaining")
+        .unwrap()
+        .to_str()
+        .unwrap(),
+      "42"
+    );
+    let rl = parse_rate_limit_headers(response.headers());
+    assert_eq!(rl.limit(), Some(60));
+    assert_eq!(rl.remaining(), Some(42));
+    assert_eq!(rl.reset_epoch_secs(), Some(1_790_000_060));
+    assert_eq!(rl.request_id().unwrap().as_str(), "req-200-ok");
+
+    let mut budget = RateLimitBudget::default();
+    budget.sync_from_headers(1_790_000_000_000, &rl);
+    assert_eq!(budget.remaining(1_790_000_000_000), 42);
+
+    assert!(response.into_body().status().is_ok());
+  }
+
+  #[test]
+  fn sync_and_async_keep_the_whole_answer_on_success_and_failure() {
+    // Sync client.
+    let sync_client = SyncHttpClient::official(
+      Environment::Mainnet,
+      MockHttp::new(whole_answer_fixture_responses()),
+    )
+    .with_signer(TestSigner::ok());
+
+    assert_429_failed(sync_client.execute(&GetStatus).unwrap_err());
+    assert_html_failed(
+      sync_client.execute(&GetStatus).unwrap_err(),
+      StatusCode::ACCEPTED,
+      "text/html; charset=utf-8",
+      "req-202-waf",
+      b"<!doctype html><html><body>challenge required</body></html>",
+      false,
+    );
+    assert_html_failed(
+      sync_client.execute(&GetStatus).unwrap_err(),
+      StatusCode::OK,
+      "text/html",
+      "req-200-html",
+      b"<html><body>maintenance page</body></html>",
+      false,
+    );
+    assert_html_failed(
+      sync_client.execute(&GetStatus).unwrap_err(),
+      StatusCode::FORBIDDEN,
+      "text/html",
+      "req-403-waf",
+      b"<html><head><title>403 Forbidden</title></head><body>blocked</body></html>",
+      true,
+    );
+    assert_success_with_headers(sync_client.execute(&GetStatus).unwrap());
+
+    // Async client mirror.
+    let async_client = AsyncHttpClient::official(
+      Environment::Mainnet,
+      MockHttp::new(whole_answer_fixture_responses()),
+    )
+    .with_signer(TestSigner::ok());
+
+    assert_429_failed(block_on(async_client.execute(&GetStatus)).unwrap_err());
+    assert_html_failed(
+      block_on(async_client.execute(&GetStatus)).unwrap_err(),
+      StatusCode::ACCEPTED,
+      "text/html; charset=utf-8",
+      "req-202-waf",
+      b"<!doctype html><html><body>challenge required</body></html>",
+      false,
+    );
+    assert_html_failed(
+      block_on(async_client.execute(&GetStatus)).unwrap_err(),
+      StatusCode::OK,
+      "text/html",
+      "req-200-html",
+      b"<html><body>maintenance page</body></html>",
+      false,
+    );
+    assert_html_failed(
+      block_on(async_client.execute(&GetStatus)).unwrap_err(),
+      StatusCode::FORBIDDEN,
+      "text/html",
+      "req-403-waf",
+      b"<html><head><title>403 Forbidden</title></head><body>blocked</body></html>",
+      true,
+    );
+    assert_success_with_headers(block_on(async_client.execute(&GetStatus)).unwrap());
   }
 }

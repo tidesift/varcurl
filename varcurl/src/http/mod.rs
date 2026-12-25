@@ -6,14 +6,18 @@ use std::sync::Arc;
 #[cfg(feature = "serde")]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub use tidecurl_transport::FailedResponse;
 #[cfg(any(feature = "ureq", feature = "reqwest"))]
 use tidecurl_transport::HttpClientOptions;
 #[cfg(feature = "reqwest")]
 use tidecurl_transport::ReqwestTransport;
 #[cfg(feature = "ureq")]
 use tidecurl_transport::UreqTransport;
+#[cfg(feature = "serde")]
+use tidecurl_transport::http_types::Response;
 use tidecurl_transport::{
   AsyncHttpTransport, HttpOptionsError, RawHttpRequest, RawHttpResponse, SyncHttpTransport,
+  http_types::HeaderMap,
 };
 use varcurl_proto::{
   ClockOffsetTracker, DecodeError, EncodeError, EncodedRequest, EndpointConfigError,
@@ -54,8 +58,11 @@ pub enum HttpClientError<E> {
   Transport(#[source] E),
 
   /// Decoding the HTTP response status or body failed.
+  ///
+  /// Preserves both the [`DecodeError`] and the full [`RawHttpResponse`] (status, version,
+  /// headers, and raw body) inside [`FailedResponse`].
   #[error("failed to decode Variational Omni HTTP response: {0}")]
-  Decode(#[from] DecodeError),
+  Decode(#[from] FailedResponse<DecodeError>),
 }
 
 /// Converts a protocol-layer [`EncodedRequest`] into a wire-ready [`RawHttpRequest`] targeting
@@ -85,11 +92,14 @@ pub fn build_raw_request(
 }
 
 /// Parses Variational Omni rate-limit and correlation headers (`x-ratelimit-*`, `retry-after`, and
-/// `x-request-id`) from a [`RawHttpResponse`].
-pub fn parse_rate_limit_headers(response: &RawHttpResponse) -> RateLimitHeaders {
+/// `x-request-id`) from an HTTP [`HeaderMap`].
+///
+/// Accepts headers from either a successful
+/// [`Response::headers`](tidecurl_transport::http_types::Response::headers) or a failed
+/// [`RawHttpResponse::headers`].
+pub fn parse_rate_limit_headers(headers: &HeaderMap) -> RateLimitHeaders {
   RateLimitHeaders::parse(
-    response
-      .headers()
+    headers
       .iter()
       .filter_map(|(name, value)| value.to_str().ok().map(|val| (name.as_str(), val))),
   )
@@ -268,6 +278,10 @@ impl<T: SyncHttpTransport> SyncHttpClient<T> {
 
   /// Encodes, signs (when required by the operation's `AuthScope`), transmits, and decodes a typed
   /// [`HttpOperation`] using the default JSON codec and configured signer.
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -276,13 +290,17 @@ impl<T: SyncHttpTransport> SyncHttpClient<T> {
   pub fn execute<Op: HttpOperation>(
     &self,
     operation: &Op,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let codec = DefaultJsonCodec::default();
     self.execute_with_codec(operation, &codec)
   }
 
   /// Encodes, signs (when required by the operation's `AuthScope`), transmits, and decodes a typed
   /// [`HttpOperation`] using a custom [`JsonCodec`] and configured signer.
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -292,7 +310,7 @@ impl<T: SyncHttpTransport> SyncHttpClient<T> {
     &self,
     operation: &Op,
     codec: &C,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let mut encoded = operation.encode(codec)?;
     sign_with_client_signer(
       &mut encoded,
@@ -301,11 +319,15 @@ impl<T: SyncHttpTransport> SyncHttpClient<T> {
       self.signer.as_deref(),
     )?;
     let response = self.send_encoded(encoded)?;
-    Ok(operation.decode(codec, response.status_code(), response.body())?)
+    Ok(response.decode_with(|raw| operation.decode(codec, raw.status_code(), raw.body()))?)
   }
 
   /// Encodes, signs with a per-call [`RequestSigner`] using the client's adjusted clock,
   /// transmits, and decodes a typed [`HttpOperation`] using the default JSON codec.
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -315,7 +337,7 @@ impl<T: SyncHttpTransport> SyncHttpClient<T> {
     &self,
     operation: &Op,
     signer: &S,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let codec = DefaultJsonCodec::default();
     let mut encoded = operation.encode(&codec)?;
     if encoded.requires_auth() {
@@ -323,11 +345,15 @@ impl<T: SyncHttpTransport> SyncHttpClient<T> {
       encoded.sign_with(self.endpoints.environment(), timestamp_ms, signer)?;
     }
     let response = self.send_encoded(encoded)?;
-    Ok(operation.decode(&codec, response.status_code(), response.body())?)
+    Ok(response.decode_with(|raw| operation.decode(&codec, raw.status_code(), raw.body()))?)
   }
 
   /// Encodes, signs with a per-call [`RequestSigner`] at an explicit Unix millisecond timestamp,
   /// transmits, and decodes a typed [`HttpOperation`] using the default JSON codec.
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -338,13 +364,17 @@ impl<T: SyncHttpTransport> SyncHttpClient<T> {
     operation: &Op,
     timestamp_ms: i64,
     signer: &S,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let codec = DefaultJsonCodec::default();
     self.execute_signed_with_codec(operation, &codec, timestamp_ms, signer)
   }
 
   /// Encodes, signs with a per-call [`RequestSigner`] at an explicit Unix millisecond timestamp,
   /// transmits, and decodes a typed [`HttpOperation`] using a custom [`JsonCodec`].
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -356,11 +386,11 @@ impl<T: SyncHttpTransport> SyncHttpClient<T> {
     codec: &C,
     timestamp_ms: i64,
     signer: &S,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let mut encoded = operation.encode(codec)?;
     encoded.sign_with(self.endpoints.environment(), timestamp_ms, signer)?;
     let response = self.send_encoded(encoded)?;
-    Ok(operation.decode(codec, response.status_code(), response.body())?)
+    Ok(response.decode_with(|raw| operation.decode(codec, raw.status_code(), raw.body()))?)
   }
 }
 
@@ -503,6 +533,10 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
 
   /// Encodes, signs (when required by the operation's `AuthScope`), transmits asynchronously, and
   /// decodes a typed [`HttpOperation`] using the default JSON codec and configured signer.
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -511,13 +545,17 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
   pub async fn execute<Op: HttpOperation>(
     &self,
     operation: &Op,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let codec = DefaultJsonCodec::default();
     self.execute_with_codec(operation, &codec).await
   }
 
   /// Encodes, signs (when required by the operation's `AuthScope`), transmits asynchronously, and
   /// decodes a typed [`HttpOperation`] using a custom [`JsonCodec`] and configured signer.
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -527,7 +565,7 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
     &self,
     operation: &Op,
     codec: &C,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let mut encoded = operation.encode(codec)?;
     sign_with_client_signer(
       &mut encoded,
@@ -536,11 +574,15 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
       self.signer.as_deref(),
     )?;
     let response = self.send_encoded(encoded).await?;
-    Ok(operation.decode(codec, response.status_code(), response.body())?)
+    Ok(response.decode_with(|raw| operation.decode(codec, raw.status_code(), raw.body()))?)
   }
 
   /// Encodes, signs with a per-call [`RequestSigner`] using the client's adjusted clock,
   /// transmits asynchronously, and decodes a typed [`HttpOperation`] using the default JSON codec.
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -550,7 +592,7 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
     &self,
     operation: &Op,
     signer: &S,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let codec = DefaultJsonCodec::default();
     let mut encoded = operation.encode(&codec)?;
     if encoded.requires_auth() {
@@ -558,11 +600,15 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
       encoded.sign_with(self.endpoints.environment(), timestamp_ms, signer)?;
     }
     let response = self.send_encoded(encoded).await?;
-    Ok(operation.decode(&codec, response.status_code(), response.body())?)
+    Ok(response.decode_with(|raw| operation.decode(&codec, raw.status_code(), raw.body()))?)
   }
 
   /// Encodes, signs with a per-call [`RequestSigner`] at an explicit Unix millisecond timestamp,
   /// transmits asynchronously, and decodes a typed [`HttpOperation`] using the default JSON codec.
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -573,7 +619,7 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
     operation: &Op,
     timestamp_ms: i64,
     signer: &S,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let codec = DefaultJsonCodec::default();
     self
       .execute_signed_with_codec(operation, &codec, timestamp_ms, signer)
@@ -582,6 +628,10 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
 
   /// Encodes, signs with a per-call [`RequestSigner`] at an explicit Unix millisecond timestamp,
   /// transmits asynchronously, and decodes a typed [`HttpOperation`] using a custom [`JsonCodec`].
+  ///
+  /// Returns an HTTP [`Response`] wrapping `Op::Response` (preserving status, version, and
+  /// headers; call [`Response::into_body`] for the decoded value). Decode failures return
+  /// [`HttpClientError::Decode`] carrying [`FailedResponse`].
   #[cfg(feature = "serde")]
   #[cfg_attr(
     docsrs,
@@ -593,11 +643,11 @@ impl<T: AsyncHttpTransport> AsyncHttpClient<T> {
     codec: &C,
     timestamp_ms: i64,
     signer: &S,
-  ) -> Result<Op::Response, HttpClientError<T::Error>> {
+  ) -> Result<Response<Op::Response>, HttpClientError<T::Error>> {
     let mut encoded = operation.encode(codec)?;
     encoded.sign_with(self.endpoints.environment(), timestamp_ms, signer)?;
     let response = self.send_encoded(encoded).await?;
-    Ok(operation.decode(codec, response.status_code(), response.body())?)
+    Ok(response.decode_with(|raw| operation.decode(codec, raw.status_code(), raw.body()))?)
   }
 }
 
