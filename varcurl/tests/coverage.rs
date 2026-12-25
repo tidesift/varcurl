@@ -1,7 +1,5 @@
 #![cfg(all(feature = "std", feature = "transport", feature = "serde"))]
 
-#[cfg(any(feature = "ureq", feature = "reqwest"))]
-use core::time::Duration;
 use core::{
   fmt,
   future::Future,
@@ -9,6 +7,7 @@ use core::{
   str::FromStr as _,
   sync::atomic::{AtomicUsize, Ordering},
   task::{Context, Poll, Waker},
+  time::Duration,
 };
 use std::{
   collections::VecDeque,
@@ -375,33 +374,42 @@ fn sync_client_executes_all_17_operations_and_verifies_signing_context() {
   let client = SyncHttpClient::official(Environment::Testnet, MockHttp::new(all_17_responses()))
     .with_signer(signer);
 
-  let spec = client.execute(&GetOpenApiSpec).unwrap();
+  let spec = client.execute(&GetOpenApiSpec).unwrap().into_body();
   assert_eq!(spec.as_str(), r#"{"openapi":"3.1.0"}"#);
 
-  let status = client.execute(&GetStatus).unwrap();
+  let status = client.execute(&GetStatus).unwrap().into_body();
   assert!(status.status().is_ok());
 
-  let instruments = client.execute(&ListInstruments).unwrap();
+  let instruments = client.execute(&ListInstruments).unwrap().into_body();
   assert_eq!(instruments.len(), 1);
   assert_eq!(instruments.results()[0].symbol(), "BTC-PERP");
 
-  let instrument = client.execute(&GetInstrument::new("BTC-PERP")).unwrap();
+  let instrument = client
+    .execute(&GetInstrument::new("BTC-PERP"))
+    .unwrap()
+    .into_body();
   assert_eq!(instrument.underlying(), "BTC");
 
-  let tickers = client.execute(&ListTickers).unwrap();
+  let tickers = client.execute(&ListTickers).unwrap().into_body();
   assert_eq!(tickers.len(), 1);
 
-  let ticker = client.execute(&GetTicker::new("BTC-PERP")).unwrap();
+  let ticker = client
+    .execute(&GetTicker::new("BTC-PERP"))
+    .unwrap()
+    .into_body();
   assert!(ticker.mark_price().is_some());
 
-  let account = client.execute(&GetAccount).unwrap();
+  let account = client.execute(&GetAccount).unwrap().into_body();
   assert_eq!(account.equity(), Decimal::from_str("12500.50").unwrap());
 
-  let positions = client.execute(&ListPositions).unwrap();
+  let positions = client.execute(&ListPositions).unwrap().into_body();
   assert_eq!(positions.len(), 1);
   assert!(positions.results()[0].is_long());
 
-  let position = client.execute(&GetPosition::new("BTC-PERP")).unwrap();
+  let position = client
+    .execute(&GetPosition::new("BTC-PERP"))
+    .unwrap()
+    .into_body();
   assert_eq!(position.margin_mode(), MarginMode::Cross);
 
   let limit_body = PlaceOrderBody::from(
@@ -419,20 +427,30 @@ fn sync_client_executes_all_17_operations_and_verifies_signing_context() {
       None,
     )),
   );
-  let placed = client.execute(&PlaceOrder::new(limit_body)).unwrap();
+  let placed_resp = client.execute(&PlaceOrder::new(limit_body)).unwrap();
+  assert_eq!(placed_resp.status(), StatusCode::ACCEPTED);
+  let placed = placed_resp.into_body();
   assert_eq!(placed.len(), 1);
   assert_eq!(placed.placed()[0].status(), &OrderStatus::Filled);
 
   let cid = ClientOrderId::new("bot:ord-1").unwrap();
   let oid = OrderId::from_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
 
-  assert_eq!(client.execute(&ListOrders::all()).unwrap().len(), 1);
+  assert_eq!(
+    client
+      .execute(&ListOrders::all())
+      .unwrap()
+      .into_body()
+      .len(),
+    1
+  );
   assert_eq!(
     client
       .execute(&ListOrders::new(ListOrdersQuery::from(Symbol::from(
         "BTC-PERP"
       ))))
       .unwrap()
+      .into_body()
       .len(),
     1
   );
@@ -440,26 +458,37 @@ fn sync_client_executes_all_17_operations_and_verifies_signing_context() {
     client
       .execute(&ListOrders::new(ListOrdersQuery::from(cid.clone())))
       .unwrap()
+      .into_body()
       .len(),
     1
   );
 
   let c1 = client
     .execute(&CancelOrder::new(CancelOrderTarget::OrderId(oid)))
-    .unwrap();
+    .unwrap()
+    .into_body();
   assert_eq!(c1.status(), &OrderStatus::Filled);
   let c2 = client
     .execute(&CancelOrder::new(CancelOrderTarget::ClientOrderId(cid)))
-    .unwrap();
+    .unwrap()
+    .into_body();
   assert_eq!(c2.status(), &OrderStatus::Filled);
 
-  assert_eq!(client.execute(&CancelOrders::all()).unwrap().len(), 1);
+  assert_eq!(
+    client
+      .execute(&CancelOrders::all())
+      .unwrap()
+      .into_body()
+      .len(),
+    1
+  );
   assert_eq!(
     client
       .execute(&CancelOrders::new(CancelOrdersTarget::from(Symbol::from(
         "BTC-PERP"
       ))))
       .unwrap()
+      .into_body()
       .len(),
     1
   );
@@ -474,18 +503,19 @@ fn sync_client_executes_all_17_operations_and_verifies_signing_context() {
     .with_cursor(Cursor::from("cur+1/2"));
   let history = client
     .execute(&ListOrderHistory::new(query.clone()))
-    .unwrap();
+    .unwrap()
+    .into_body();
   assert_eq!(history.len(), 1);
 
-  let order = client.execute(&GetOrder::new(oid)).unwrap();
+  let order = client.execute(&GetOrder::new(oid)).unwrap().into_body();
   assert_eq!(order.status(), &OrderStatus::Filled);
 
-  let fills = client.execute(&ListFills::new(query)).unwrap();
+  let fills = client.execute(&ListFills::new(query)).unwrap().into_body();
   assert_eq!(fills.len(), 1);
   assert_eq!(fills.results()[0].trade_type(), &TradeType::Trade);
   assert_eq!(fills.next_cursor().unwrap(), "cursor_older");
 
-  let stats = client.execute(&GetMarketStats).unwrap();
+  let stats = client.execute(&GetMarketStats).unwrap().into_body();
   assert_eq!(stats.num_markets(), 600);
 
   // Verify 20 authenticated requests were signed and the 21st (GetMarketStats) was unauthenticated.
@@ -533,37 +563,65 @@ fn async_client_executes_all_17_operations_with_explicit_and_configured_signers(
     .with_signer(signer);
 
   assert_eq!(
-    block_on(client.execute(&GetOpenApiSpec)).unwrap().as_str(),
+    block_on(client.execute(&GetOpenApiSpec))
+      .unwrap()
+      .into_body()
+      .as_str(),
     r#"{"openapi":"3.1.0"}"#
   );
   assert!(
     block_on(client.execute(&GetStatus))
       .unwrap()
+      .into_body()
       .status()
       .is_ok()
   );
-  assert_eq!(block_on(client.execute(&ListInstruments)).unwrap().len(), 1);
+  assert_eq!(
+    block_on(client.execute(&ListInstruments))
+      .unwrap()
+      .into_body()
+      .len(),
+    1
+  );
   assert_eq!(
     block_on(client.execute(&GetInstrument::new("BTC-PERP")))
       .unwrap()
+      .into_body()
       .symbol(),
     "BTC-PERP"
   );
-  assert_eq!(block_on(client.execute(&ListTickers)).unwrap().len(), 1);
+  assert_eq!(
+    block_on(client.execute(&ListTickers))
+      .unwrap()
+      .into_body()
+      .len(),
+    1
+  );
   assert!(
     block_on(client.execute(&GetTicker::new("BTC-PERP")))
       .unwrap()
+      .into_body()
       .mark_price()
       .is_some()
   );
   assert_eq!(
-    block_on(client.execute(&GetAccount)).unwrap().equity(),
+    block_on(client.execute(&GetAccount))
+      .unwrap()
+      .into_body()
+      .equity(),
     Decimal::from_str("12500.50").unwrap()
   );
-  assert_eq!(block_on(client.execute(&ListPositions)).unwrap().len(), 1);
+  assert_eq!(
+    block_on(client.execute(&ListPositions))
+      .unwrap()
+      .into_body()
+      .len(),
+    1
+  );
   assert!(
     block_on(client.execute(&GetPosition::new("BTC-PERP")))
       .unwrap()
+      .into_body()
       .is_long()
   );
 
@@ -573,17 +631,17 @@ fn async_client_executes_all_17_operations_with_explicit_and_configured_signers(
     Decimal::from_str("0.25").unwrap(),
     Decimal::from_str("0.01").unwrap(),
   ));
-  assert_eq!(
-    block_on(client.execute(&PlaceOrder::new(market_body)))
-      .unwrap()
-      .len(),
-    1
-  );
+  let placed_resp = block_on(client.execute(&PlaceOrder::new(market_body))).unwrap();
+  assert_eq!(placed_resp.status(), StatusCode::ACCEPTED);
+  assert_eq!(placed_resp.into_body().len(), 1);
 
   let cid = ClientOrderId::new("bot:ord-1").unwrap();
   let oid = OrderId::from_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
   assert_eq!(
-    block_on(client.execute(&ListOrders::all())).unwrap().len(),
+    block_on(client.execute(&ListOrders::all()))
+      .unwrap()
+      .into_body()
+      .len(),
     1
   );
   assert_eq!(
@@ -593,30 +651,35 @@ fn async_client_executes_all_17_operations_with_explicit_and_configured_signers(
       ))))
     )
     .unwrap()
+    .into_body()
     .len(),
     1
   );
   assert_eq!(
     block_on(client.execute(&ListOrders::new(ListOrdersQuery::from(cid.clone()))))
       .unwrap()
+      .into_body()
       .len(),
     1
   );
   assert_eq!(
     block_on(client.execute(&CancelOrder::new(CancelOrderTarget::OrderId(oid))))
       .unwrap()
+      .into_body()
       .status(),
     &OrderStatus::Filled
   );
   assert_eq!(
     block_on(client.execute(&CancelOrder::new(CancelOrderTarget::ClientOrderId(cid))))
       .unwrap()
+      .into_body()
       .status(),
     &OrderStatus::Filled
   );
   assert_eq!(
     block_on(client.execute(&CancelOrders::all()))
       .unwrap()
+      .into_body()
       .len(),
     1
   );
@@ -627,30 +690,35 @@ fn async_client_executes_all_17_operations_with_explicit_and_configured_signers(
       ))))
     )
     .unwrap()
+    .into_body()
     .len(),
     1
   );
   assert_eq!(
     block_on(client.execute(&ListOrderHistory::default()))
       .unwrap()
+      .into_body()
       .len(),
     1
   );
   assert_eq!(
     block_on(client.execute(&GetOrder::new(oid)))
       .unwrap()
+      .into_body()
       .status(),
     &OrderStatus::Filled
   );
   assert_eq!(
     block_on(client.execute(&ListFills::default()))
       .unwrap()
+      .into_body()
       .len(),
     1
   );
   assert_eq!(
     block_on(client.execute(&GetMarketStats))
       .unwrap()
+      .into_body()
       .num_markets(),
     600
   );
@@ -735,7 +803,9 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
   // 1. 401 clock skew -> adjust clock -> retry succeeds.
   let err_skew = client.execute_with_codec(&GetStatus, &codec).unwrap_err();
   match err_skew {
-    HttpClientError::Decode(err) => {
+    HttpClientError::Decode(failed) => {
+      assert_eq!(failed.response().status_code(), 401);
+      let err = failed.error();
       assert!(err.is_timestamp_out_of_window());
       assert_eq!(err.http_status(), Some(401));
       let server_time = err.server_time_ms().unwrap();
@@ -751,41 +821,73 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
     client
       .execute_with_codec(&GetStatus, &codec)
       .unwrap()
+      .into_body()
       .status()
       .is_ok()
   );
 
   // 3..9 structured and non-structured decode errors.
   let err_ip = client.execute(&GetStatus).unwrap_err();
-  assert!(matches!(err_ip, HttpClientError::Decode(e) if e.is_ip_not_allowed()));
+  assert!(
+    matches!(err_ip, HttpClientError::Decode(f) if f.error().is_ip_not_allowed() && f.response().status_code() == 403)
+  );
 
   let err_replay = client.execute(&GetStatus).unwrap_err();
-  assert!(matches!(err_replay, HttpClientError::Decode(e) if e.is_replayed_request()));
+  assert!(
+    matches!(err_replay, HttpClientError::Decode(f) if f.error().is_replayed_request() && f.response().status_code() == 409)
+  );
 
   let err_rate = client.execute(&GetStatus).unwrap_err();
-  assert!(matches!(
-    err_rate,
-    HttpClientError::Decode(e) if e.is_rate_limited() && e.retry_after_ms() == Some(2000)
-  ));
+  match err_rate {
+    HttpClientError::Decode(failed) => {
+      assert_eq!(failed.response().status(), StatusCode::TOO_MANY_REQUESTS);
+      assert_eq!(
+        failed.response().retry_after(),
+        Some(Duration::from_secs(2))
+      );
+      let rl = parse_rate_limit_headers(failed.response().headers());
+      assert_eq!(rl.limit(), Some(60));
+      assert_eq!(rl.remaining(), Some(0));
+      assert_eq!(rl.retry_after(), Some(Duration::from_secs(2)));
+      assert!(failed.error().is_rate_limited());
+      assert_eq!(failed.error().retry_after_ms(), Some(2000));
+    }
+    other => panic!("expected Decode error, got {other:?}"),
+  }
 
   let err_unknown = client.execute(&GetStatus).unwrap_err();
   assert!(matches!(
     err_unknown,
-    HttpClientError::Decode(e)
-      if e.is_outcome_unknown() && e.error_code() == Some(&ErrorCode::OutcomeUnknown)
+    HttpClientError::Decode(f)
+      if f.error().is_outcome_unknown()
+        && f.error().error_code() == Some(&ErrorCode::OutcomeUnknown)
+        && f.response().status_code() == 504
   ));
 
   let err_html = client.execute(&GetStatus).unwrap_err();
   assert!(matches!(
     err_html,
-    HttpClientError::Decode(e) if e.is_http_status() && e.http_status() == Some(502)
+    HttpClientError::Decode(f)
+      if f.error().is_http_status()
+        && f.error().http_status() == Some(502)
+        && f.response().body() == b"<html>502 Bad Gateway</html>"
   ));
 
   let err_utf8 = client.execute(&GetOpenApiSpec).unwrap_err();
-  assert!(matches!(err_utf8, HttpClientError::Decode(e) if e.is_invalid_utf8()));
+  assert!(matches!(
+    err_utf8,
+    HttpClientError::Decode(f)
+      if f.error().is_invalid_utf8() && f.response().body() == [0xFF, 0xFE]
+  ));
 
   let err_json = client.execute(&GetStatus).unwrap_err();
-  assert!(matches!(err_json, HttpClientError::Decode(e) if e.is_json()));
+  assert!(matches!(
+    err_json,
+    HttpClientError::Decode(f)
+      if f.error().is_json()
+        && f.response().status_code() == 200
+        && f.response().body() == b"{not json}"
+  ));
 
   // 10. execute_signed on public GetMarketStats skips signing even with failing signer.
   let failing = RecordingSigner::failing();
@@ -793,6 +895,7 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
     client
       .execute_signed(&GetMarketStats, &failing)
       .unwrap()
+      .into_body()
       .num_markets(),
     600
   );
@@ -807,7 +910,8 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
   )));
   let placed = client
     .execute_signed_with_codec(&place, &codec, 1_790_000_000_777, &per_call_signer)
-    .unwrap();
+    .unwrap()
+    .into_body();
   assert_eq!(placed.len(), 1);
   assert_eq!(codec.encodes.load(Ordering::Relaxed), 1);
   assert_eq!(codec.decodes.load(Ordering::Relaxed), 3);
@@ -821,6 +925,7 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
     client
       .execute_signed(&GetStatus, &per_call_signer)
       .unwrap()
+      .into_body()
       .status()
       .is_ok()
   );
@@ -906,12 +1011,14 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
   assert!(
     block_on(async_client.execute_with_codec(&GetStatus, &async_codec))
       .unwrap()
+      .into_body()
       .status()
       .is_ok()
   );
   assert_eq!(
     block_on(async_client.execute_signed(&GetMarketStats, &failing))
       .unwrap()
+      .into_body()
       .num_markets(),
     600
   );
@@ -923,6 +1030,7 @@ fn custom_codecs_clock_skew_recovery_and_structured_errors() {
       &per_call_signer,
     ))
     .unwrap()
+    .into_body()
     .len(),
     1
   );
@@ -1026,7 +1134,7 @@ fn raw_request_headers_rate_limit_budget_and_transport_options() {
     HeaderValue::from_static("req-cov-1"),
   );
   let resp = RawHttpResponse::new(StatusCode::OK, Version::HTTP_11, hdrs, Vec::new());
-  let rl = parse_rate_limit_headers(&resp);
+  let rl = parse_rate_limit_headers(resp.headers());
   assert_eq!(rl.limit(), Some(60));
   assert_eq!(rl.remaining(), Some(45));
   assert_eq!(rl.request_id().unwrap().as_str(), "req-cov-1");

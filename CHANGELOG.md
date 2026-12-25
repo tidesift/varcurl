@@ -18,6 +18,7 @@ request, and `release.yml` publishes the released section as the GitHub Release 
 
 ### Changed
 
+- **Breaking:** Preserve full HTTP responses on both success and decode failure in `varcurl::http`: `SyncHttpClient` and `AsyncHttpClient` `execute*` methods now return `Result<http::Response<Op::Response>, HttpClientError<T::Error>>` (call `.into_body()` for the decoded value), `HttpClientError::Decode` now wraps `FailedResponse<DecodeError>` (re-exported from `varcurl` and `varcurl::http`, decoded exclusively through `RawHttpResponse::decode_with`; bare `DecodeError` no longer converts into `HttpClientError`), and `parse_rate_limit_headers` now accepts `&http::HeaderMap` so it serves both successful and failed responses. `send_encoded` is unchanged.
 - Adopt `vitrina` (`0.1`) across `varcurl-types` (preserving pure `no_std` core builds with `uuid_1` and independent `alloc`/`std` tiers) to derive constructors, getters, builders, `as_str`/`Display`, and enum helpers (`is_*`, `unwrap_*`, `try_unwrap_*`), dropping `is_variant`, `unwrap`, and `try_unwrap` from the workspace `derive_more` features.
 - Replace inline string storage across `varcurl-types` with native `packvec` (`0.1.1`) `Utf8Bytes` (using `packvec`'s built-in `vitrina` feature), re-export `Utf8Bytes` at the crate root, add `from_static` on string value newtypes, and enable `TryFrom<Utf8Bytes>` on `Decimal` and closed string enums in pure `no_std` builds.
 - `try_unwrap_*` enum helpers now return `Result<T, Self>` (`vitrina` convention) instead of `derive_more::TryUnwrapError<Self>`.
