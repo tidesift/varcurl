@@ -30,6 +30,7 @@ vitrina.workspace = true
 [dev-dependencies]
 jiff = { workspace = true, features = ["std"] }
 serde.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "time", "macros"] }
 
 [lints]
 workspace = true

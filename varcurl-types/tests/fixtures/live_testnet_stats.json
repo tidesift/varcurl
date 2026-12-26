@@ -1,0 +1,149 @@
+{
+  "total_volume_24h": "123799341.165740",
+  "cumulative_volume": "485478901078.266090",
+  "tvl": "1083063669.975989000000",
+  "open_interest": "285969809.05739407974256634450",
+  "num_markets": 397,
+  "loss_refund": {
+    "pool_size": "0",
+    "refunded_24h": "0"
+  },
+  "listings": [
+    {
+      "ticker": "BTC-PERP",
+      "contract_type": "perpetual",
+      "name": "Bitcoin",
+      "mark_price": "49342.2400823699",
+      "volume_24h": "70304592.678689",
+      "open_interest": {
+        "long_open_interest": "32859043.446549716053059700000",
+        "short_open_interest": "14135325.800739848535438400000"
+      },
+      "funding": {
+        "last": {
+          "annualized_rate": "0.02781",
+          "interval_rate": "0.00002539"
+        },
+        "next": {
+          "annualized_rate": "0.02781",
+          "interval_rate": "0.00002539"
+        },
+        "interval_seconds": 28800,
+        "next_timestamp": 1798243200
+      },
+      "base_spread_bps": "6.0333701814719376641428250000",
+      "quotes": {
+        "updated_at": "2026-12-25T16:41:17.908449223Z",
+        "base": {
+          "bid": "49292.17",
+          "ask": "49321.94"
+        },
+        "size_1k": {
+          "bid": "49292.17",
+          "ask": "49321.94"
+        },
+        "size_100k": {
+          "bid": "49292.17",
+          "ask": "49321.94"
+        },
+        "size_1m": {
+          "bid": "49276.88",
+          "ask": "49328.31"
+        }
+      }
+    },
+    {
+      "ticker": "OP-PERP",
+      "contract_type": "perpetual",
+      "name": "Optimism",
+      "mark_price": "0.0645114533195384",
+      "volume_24h": "199.668860",
+      "open_interest": {
+        "long_open_interest": "50671.861760457434769400000000",
+        "short_open_interest": "0"
+      },
+      "funding": {
+        "last": {
+          "annualized_rate": "-0.07075",
+          "interval_rate": "-0.00006461"
+        },
+        "next": {
+          "annualized_rate": "-0.07075",
+          "interval_rate": "-0.00006461"
+        },
+        "interval_seconds": 28800,
+        "next_timestamp": 1798243200
+      },
+      "base_spread_bps": "12.400898737119386521628192000",
+      "quotes": {
+        "updated_at": "2026-12-25T16:41:17.901894145Z",
+        "base": {
+          "bid": "0.06438",
+          "ask": "0.06446"
+        },
+        "size_1k": {
+          "bid": "0.06437",
+          "ask": "0.06446"
+        },
+        "size_100k": {
+          "bid": "0.06422",
+          "ask": "0.06466"
+        }
+      }
+    },
+    {
+      "ticker": "XAU-SWAP",
+      "contract_type": "swap",
+      "name": "Gold",
+      "mark_price": "3636.84",
+      "volume_24h": "72473.345173",
+      "open_interest": {
+        "long_open_interest": "415704.12283440000000",
+        "short_open_interest": "299790.32193360000000"
+      },
+      "funding": {
+        "last": {
+          "annualized_long_rate": "0.05897",
+          "annualized_short_rate": "0.02721",
+          "interval_long_rate": "0.0001638",
+          "interval_short_rate": "0.00007558"
+        },
+        "next": {
+          "annualized_long_rate": "0.05929",
+          "annualized_short_rate": "0.02745",
+          "interval_long_rate": "0.0001647",
+          "interval_short_rate": "0.00007625"
+        },
+        "interval_seconds": 86400,
+        "next_timestamp": 1798236300
+      }
+    },
+    {
+      "ticker": "US500-SWAP",
+      "contract_type": "swap",
+      "name": "Swap on US 500",
+      "mark_price": "7424.18",
+      "volume_24h": "24998.345582",
+      "open_interest": {
+        "long_open_interest": "128078.61247900000000",
+        "short_open_interest": "96878.79299620000000"
+      },
+      "funding": {
+        "last": {
+          "annualized_long_rate": "0.05170",
+          "annualized_short_rate": "0.03170",
+          "interval_long_rate": "0.0001436",
+          "interval_short_rate": "0.00008806"
+        },
+        "next": {
+          "annualized_long_rate": "0.1557",
+          "annualized_short_rate": "0.09570",
+          "interval_long_rate": "0.0004325",
+          "interval_short_rate": "0.0002658"
+        },
+        "interval_seconds": 86400,
+        "next_timestamp": 1798236300
+      }
+    }
+  ]
+}
